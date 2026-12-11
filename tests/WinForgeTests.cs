@@ -133,6 +133,7 @@ namespace WinForge.Tests
             Guard("repairs/features", TestRepairsFeatures);
             Guard("localization", TestLocalization);
             Guard("exit codes", TestExitCodes);
+            Guard("microwin", MicroWinTests.RunUnit);
             CleanupTestKeys();
         }
 
@@ -805,6 +806,8 @@ namespace WinForge.Tests
             Check("no args -> GUI", !c.IsHeadless && c.Error == null);
             c = LaunchConfig.Parse(new string[] { "--tab", "3", "--lang", "TR" });
             Check("--tab/--lang", c.InitialTab == 3 && c.ForceLang == "tr" && !c.IsHeadless);
+            c = LaunchConfig.Parse(new string[] { "--tab", "6" });
+            Check("--tab 6 (MicroWin)", c.InitialTab == 6);
             c = LaunchConfig.Parse(new string[] { "--tab", "9" });
             Check("--tab out of range ignored", c.InitialTab == 0 && c.Error == null);
             c = LaunchConfig.Parse(new string[] { "--preset", "Desktop", "--no-restore-point", "--log", "x.log" });
@@ -1272,7 +1275,7 @@ namespace WinForge.Tests
             string[] langs = { "en", "tr", "zh" };
             float[] dpis = { 96f, 120f, 144f, 192f };
             int renders = 0;
-            for (int tab = 0; tab < 6; tab++)
+            for (int tab = 0; tab < 7; tab++)
                 foreach (string lang in langs)
                     foreach (float dpi in dpis)
                     {
@@ -1280,7 +1283,7 @@ namespace WinForge.Tests
                         Guard("render tab " + t + " " + l + " @" + d, delegate { RenderCase(shots, t, l, d, false, true, true); renders++; });
                     }
             // standard user and busy states
-            for (int tab = 0; tab < 6; tab++)
+            for (int tab = 0; tab < 7; tab++)
             {
                 int t = tab;
                 Guard("render non-admin tab " + t, delegate { RenderCase(shots, t, "en", 96f, false, false, false); });
@@ -1288,6 +1291,7 @@ namespace WinForge.Tests
             }
             Guard("minimum window size", delegate { RenderMinSize(shots); });
             Guard("demo interactions", DemoInteractions);
+            Guard("microwin ui", MicroWinTests.RunUi);
             Info(renders + " full-page renders; screenshots in " + shots);
         }
 
@@ -1302,8 +1306,9 @@ namespace WinForge.Tests
                 new string[] { "0", "en", "apps-en" }, new string[] { "1", "en", "tweaks-en" }, new string[] { "1", "tr", "tweaks-tr" },
                 new string[] { "1", "zh", "tweaks-zh" }, new string[] { "2", "en", "debloat-en" }, new string[] { "2", "zh", "debloat-zh" },
                 new string[] { "3", "en", "updates-en" }, new string[] { "4", "en", "repair-en" }, new string[] { "5", "en", "advanced-en" },
-                new string[] { "5", "tr", "advanced-tr" }, new string[] { "5", "zh", "advanced-zh" }, new string[] { "1", "zh", "banner-zh" },
-                new string[] { "1", "en", "banner-en" } };
+                new string[] { "5", "tr", "advanced-tr" }, new string[] { "5", "zh", "advanced-zh" }, new string[] { "6", "en", "microwin-en" },
+                new string[] { "6", "tr", "microwin-tr" }, new string[] { "6", "zh", "microwin-zh" }, new string[] { "6", "zh", "banner-zh" },
+                new string[] { "6", "en", "banner-en" } };
             foreach (string[] sp in specs)
             {
                 string[] spec = sp;
@@ -1349,7 +1354,7 @@ namespace WinForge.Tests
             }
         }
 
-        private static MainForm NewForm(int tab, string lang, float dpi)
+        internal static MainForm NewForm(int tab, string lang, float dpi)
         {
             LaunchConfig cfg = new LaunchConfig();
             cfg.DemoMode = true; cfg.ForceLang = lang; cfg.InitialTab = tab;
@@ -1398,7 +1403,7 @@ namespace WinForge.Tests
 
         private static void RenderMinSize(string shots)
         {
-            for (int tab = 0; tab < 6; tab++)
+            for (int tab = 0; tab < 7; tab++)
                 foreach (string lang in new string[] { "en", "tr", "zh" })
                     using (MainForm f = NewForm(tab, lang, 96f))
                     {
