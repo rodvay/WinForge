@@ -57,6 +57,8 @@ namespace WinForge
     internal sealed class UserPrefs
     {
         public string Language;
+        /// <summary>Encrypt DNS (DNS over HTTPS) when a DNS provider is applied, where Windows supports it. On by default, like WinUtil.</summary>
+        public bool Doh = true;
 
         public UserPrefs()
         {
@@ -69,25 +71,36 @@ namespace WinForge
             return Path.Combine(Path.Combine(appData, "WinForge"), "settings.ini");
         }
 
-        public static UserPrefs Load()
+        public static UserPrefs Parse(string[] lines)
         {
             UserPrefs p = new UserPrefs();
+            if (lines == null) return p;
+            foreach (string line in lines)
+            {
+                int eq = (line ?? "").IndexOf('=');
+                if (eq <= 0) continue;
+                string k = line.Substring(0, eq).Trim();
+                string v = line.Substring(eq + 1).Trim();
+                if (k == "Language" && (v == "tr" || v == "en" || v == "zh")) p.Language = v;
+                else if (k == "Doh") p.Doh = v != "0";
+            }
+            return p;
+        }
+
+        public string Serialize()
+        {
+            return "Language=" + (Language ?? "en") + Environment.NewLine + "Doh=" + (Doh ? "1" : "0") + Environment.NewLine;
+        }
+
+        public static UserPrefs Load()
+        {
             try
             {
                 string path = GetPath();
-                if (!File.Exists(path)) return p;
-                foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
-                {
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = line.Substring(0, eq).Trim();
-                    string v = line.Substring(eq + 1).Trim();
-                    if (k == "Language" && (v == "tr" || v == "en" || v == "zh"))
-                        p.Language = v;
-                }
+                if (File.Exists(path)) return Parse(File.ReadAllLines(path, Encoding.UTF8));
             }
             catch { }
-            return p;
+            return new UserPrefs();
         }
 
         public void Save()
@@ -98,7 +111,7 @@ namespace WinForge
                 string dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
-                File.WriteAllText(path, "Language=" + (Language ?? "en") + Environment.NewLine, Encoding.UTF8);
+                File.WriteAllText(path, Serialize(), Encoding.UTF8);
             }
             catch { }
         }
@@ -106,6 +119,15 @@ namespace WinForge
 
     internal static class WinNative
     {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct IoCounters
+        {
+            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+            public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
         public const int WM_DPICHANGED = 0x02E0;
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -231,37 +253,66 @@ namespace WinForge
             }
         }
 
+        private static int CountExplorerInSession(int session)
+        {
+            int n = 0;
+            foreach (Process p in Process.GetProcessesByName("explorer"))
+            {
+                try { if (p.SessionId == session) n++; } catch { }
+                finally { p.Dispose(); }
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Restarts only the Explorer shell of the current user session (never other signed-in users).
+        /// Windows' AutoRestartShell normally relaunches it; if it has not come back after ~10 s, it is started
+        /// explicitly — de-elevated through the running shell token when WinForge itself runs as admin.
+        /// </summary>
         public static bool RestartExplorerSafely(Action<string> log)
         {
             try
             {
-                if (log != null) log("Stopping explorer.exe...");
-                Process[] procs = Process.GetProcessesByName("explorer");
-                for (int i = 0; i < procs.Length; i++)
+                int session = Process.GetCurrentProcess().SessionId;
+                if (log != null) log("Stopping explorer.exe (session " + session + ")...");
+                foreach (Process p in Process.GetProcessesByName("explorer"))
                 {
                     try
                     {
-                        procs[i].Kill();
-                        procs[i].WaitForExit(3000);
+                        if (p.SessionId != session) continue;
+                        p.Kill();
+                        p.WaitForExit(5000);
                     }
                     catch { }
-                    finally { procs[i].Dispose(); }
+                    finally { p.Dispose(); }
                 }
 
-                Thread.Sleep(500);
-
-                // Check if Windows auto-restarted explorer; if not, start it explicitly.
-                Process[] check = Process.GetProcessesByName("explorer");
-                bool running = check != null && check.Length > 0;
-                if (check != null)
-                    for (int i = 0; i < check.Length; i++) check[i].Dispose();
-
-                if (!running)
+                for (int i = 0; i < 40; i++)
                 {
-                    if (log != null) log("Starting explorer.exe...");
-                    Process.Start("explorer.exe");
+                    Thread.Sleep(250);
+                    if (CountExplorerInSession(session) > 0)
+                    {
+                        if (log != null) log("Windows Explorer restarted cleanly.");
+                        return true;
+                    }
                 }
-                if (log != null) log("Windows Explorer restarted cleanly.");
+
+                if (log != null) log("Explorer did not auto-restart; starting it...");
+                if (IsAdministrator())
+                {
+                    // Launch via the Task Scheduler as the interactive user so the shell is NOT elevated.
+                    RunProcessStreaming("schtasks.exe", "/Create /TN \"WinForgeExplorerRestart\" /TR \"explorer.exe\" /SC ONCE /ST 00:00 /RL LIMITED /F /IT", null, null);
+                    RunProcessStreaming("schtasks.exe", "/Run /TN \"WinForgeExplorerRestart\"", null, null);
+                    Thread.Sleep(1500);
+                    RunProcessStreaming("schtasks.exe", "/Delete /TN \"WinForgeExplorerRestart\" /F", null, null);
+                }
+                if (CountExplorerInSession(session) == 0)
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+                    psi.UseShellExecute = true;
+                    Process.Start(psi);
+                }
+                if (log != null) log("Windows Explorer restarted.");
                 return true;
             }
             catch (Exception ex)
@@ -284,49 +335,109 @@ namespace WinForge
             catch { return Encoding.Default; }
         }
 
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        /// <summary>Decodes one line of console output: pure ASCII as is, valid UTF-8 as UTF-8 (Edge setup, Chocolatey,
+        /// PowerShell), anything else with the tool's code page (OEM CP857 / GBK 936 / CP437 from DISM, netsh, ...).</summary>
+        internal static string DecodeConsoleBytes(byte[] bytes, Encoding fallback)
+        {
+            bool ascii = true;
+            for (int i = 0; i < bytes.Length; i++) if (bytes[i] >= 0x80) { ascii = false; break; }
+            if (ascii) return Encoding.ASCII.GetString(bytes);
+            string s;
+            try { s = StrictUtf8.GetString(bytes); }
+            catch (DecoderFallbackException) { s = fallback.GetString(bytes); }
+            return s.TrimStart('\uFEFF');
+        }
+
+        public const int ExitCancelled = -1;
+        public const int ExitStartFailed = -2;
+        public const int ExitTimedOut = -3;
+        public const int ExitStalled = -4;
+
         public static int RunProcessStreaming(string fileName, string args, Action<string> onLine, Func<bool> isCancelled)
         {
+            return RunProcessStreaming(fileName, args, onLine, isCancelled, 0);
+        }
+
+        public static int RunProcessStreaming(string fileName, string args, Action<string> onLine, Func<bool> isCancelled, int timeoutMs)
+        {
+            return RunProcessStreaming(fileName, args, onLine, isCancelled, timeoutMs, null);
+        }
+
+        /// <summary>
+        /// Runs a console tool hidden, streaming cleaned stdout/stderr lines. Never throws:
+        /// returns the exit code, -1 when cancelled (whole process tree is killed), -2 when the tool could not be started,
+        /// -3 when timeoutMs elapsed, -4 when isStalled reported that the tool stopped responding (tree killed).
+        /// </summary>
+        public static int RunProcessStreaming(string fileName, string args, Action<string> onLine, Func<bool> isCancelled, int timeoutMs, Func<bool> isStalled)
+        {
             Encoding enc = ResolveProcessEncoding(fileName);
+            // UTF-16 tools (sfc) keep their fixed decoding; everything else is read losslessly as bytes (Latin-1 maps 1:1)
+            // and decoded per line, because tools differ: DISM/netsh print OEM, Edge setup/choco/PowerShell print UTF-8
+            bool sniff = !(enc is UnicodeEncoding);
+            Encoding latin1 = Encoding.GetEncoding(28591);
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = fileName;
-            psi.Arguments = args;
+            psi.Arguments = args ?? "";
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
             psi.RedirectStandardError = true;
-            psi.StandardOutputEncoding = enc;
-            psi.StandardErrorEncoding = enc;
+            psi.RedirectStandardInput = true;
+            psi.StandardOutputEncoding = sniff ? latin1 : enc;
+            psi.StandardErrorEncoding = sniff ? latin1 : enc;
 
+            DataReceivedEventHandler handler = delegate(object s, DataReceivedEventArgs e)
+            {
+                if (!string.IsNullOrEmpty(e.Data) && onLine != null)
+                {
+                    string text = sniff ? DecodeConsoleBytes(latin1.GetBytes(e.Data), enc) : e.Data;
+                    string clean = CleanConsoleLine(text);
+                    if (!string.IsNullOrEmpty(clean)) { try { onLine(clean); } catch { } }
+                }
+            };
+
+            using (ProcessJob job = new ProcessJob())
             using (Process p = new Process())
             {
                 p.StartInfo = psi;
-                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                p.OutputDataReceived += handler;
+                p.ErrorDataReceived += handler;
+                try
                 {
-                    if (!string.IsNullOrEmpty(e.Data) && onLine != null)
-                    {
-                        string clean = CleanConsoleLine(e.Data);
-                        if (!string.IsNullOrEmpty(clean)) onLine(clean);
-                    }
-                };
-                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    p.Start();
+                }
+                catch (Exception ex)
                 {
-                    if (!string.IsNullOrEmpty(e.Data) && onLine != null)
-                    {
-                        string clean = CleanConsoleLine(e.Data);
-                        if (!string.IsNullOrEmpty(clean)) onLine(clean);
-                    }
-                };
-
-                p.Start();
+                    Log.Write("[PROC] could not start " + fileName + ": " + ex.Message);
+                    if (onLine != null) { try { onLine("Could not start " + fileName + ": " + ex.Message); } catch { } }
+                    return ExitStartFailed;
+                }
+                job.Assign(p);
+                try { p.StandardInput.Close(); } catch { }
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
 
+                Stopwatch sw = Stopwatch.StartNew();
                 while (!p.WaitForExit(150))
                 {
                     if (isCancelled != null && isCancelled())
                     {
-                        try { p.Kill(); } catch { }
-                        return -1;
+                        job.KillTree(p);
+                        return ExitCancelled;
+                    }
+                    if (timeoutMs > 0 && sw.ElapsedMilliseconds > timeoutMs)
+                    {
+                        job.KillTree(p);
+                        Log.Write("[PROC] timeout: " + fileName + " " + args);
+                        return ExitTimedOut;
+                    }
+                    if (isStalled != null && isStalled())
+                    {
+                        job.KillTree(p);
+                        Log.Write("[PROC] stopped responding: " + fileName + " " + args);
+                        return ExitStalled;
                     }
                 }
                 p.WaitForExit();
@@ -336,9 +447,17 @@ namespace WinForge
 
         public static int RunPowerShellEncoded(string script, Action<string> onLine, Func<bool> isCancelled)
         {
-            string full = "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + (script ?? "");
+            return RunPowerShellEncoded(script, onLine, isCancelled, 0);
+        }
+
+        /// <summary>Runs a PowerShell script (Windows PowerShell 5.1, by full path) with UTF-8 output. timeoutMs 0 = no limit.</summary>
+        public static int RunPowerShellEncoded(string script, Action<string> onLine, Func<bool> isCancelled, int timeoutMs)
+        {
+            string full = "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Continue'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + (script ?? "");
             string b64 = Convert.ToBase64String(Encoding.Unicode.GetBytes(full));
-            return RunProcessStreaming("powershell.exe", "-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand " + b64, onLine, isCancelled);
+            string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+            if (!File.Exists(ps)) ps = "powershell.exe";
+            return RunProcessStreaming(ps, "-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand " + b64, onLine, isCancelled, timeoutMs);
         }
 
         internal static string CleanConsoleLine(string raw)

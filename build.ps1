@@ -130,11 +130,15 @@ Write-Host "Compiling WinForge.exe..."
     /utf8output `
     /win32icon:"$scriptDir\app.ico" `
     /win32manifest:"$scriptDir\app.manifest" `
+    /warn:4 `
     /reference:System.dll `
     /reference:System.Drawing.dll `
     /reference:System.Windows.Forms.dll `
+    /reference:System.ServiceProcess.dll `
+    /reference:System.Management.dll `
     /out:"$scriptDir\WinForge.exe" `
     "$scriptDir\Localization.cs" `
+    "$scriptDir\CoreInfra.cs" `
     "$scriptDir\TweaksEngine.cs" `
     "$scriptDir\WingetApps.cs" `
     "$scriptDir\DebloatAndDnsEngine.cs" `
