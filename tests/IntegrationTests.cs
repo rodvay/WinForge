@@ -59,6 +59,7 @@ namespace WinForge.Tests
             Step("store", Store);
             Step("leftovers", Leftovers);
             Step("netreset", NetReset);
+            Step("microwin", delegate { MicroWinTests.RunIntegration(outDir, guiExe); });
         }
 
         private static string Raw(RegistryHive h, string p, string n) { return TestMain.Raw(h, p, n); }
@@ -1013,7 +1014,7 @@ namespace WinForge.Tests
                     Thread.Sleep(50);
                 }
                 TestMain.C("background checks finish", p.TweaksReady && p.FeaturesReady && p.WingetState >= 0, sw.Elapsed.TotalSeconds + " s");
-                for (int tab = 0; tab < 6; tab++)
+                for (int tab = 0; tab < 7; tab++)
                 {
                     TestMain.Call(f, "SwitchTab", tab);
                     Application.DoEvents();

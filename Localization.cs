@@ -204,6 +204,32 @@ namespace WinForge
             catch { }
         }
 
+        /// <summary>Opens an https link in the default browser.</summary>
+        public static bool OpenUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(url);
+                psi.UseShellExecute = true;
+                using (Process.Start(psi)) { }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Opens File Explorer with the file selected.</summary>
+        public static void ShowInExplorer(string file)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + file + "\"");
+                psi.UseShellExecute = true;
+                using (Process.Start(psi)) { }
+            }
+            catch { }
+        }
+
         public static bool IsAdministrator()
         {
             try

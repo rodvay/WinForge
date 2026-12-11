@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("WinForge — Complete Reversible Windows Utility")]
 [assembly: AssemblyDescription("Lightweight, zero-dependency, fully reversible Windows 10/11 utility: WinGet + Chocolatey app installer, 70 tweaks with exact-original backup, debloat, Windows Update modes, DNS, features, repairs and CLI automation (EN/TR/zh-CN).")]
 [assembly: AssemblyProduct("WinForge")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.1.0.0")]
 
 namespace WinForge
 {
@@ -51,7 +51,7 @@ namespace WinForge
                 else if (a == "--tab" && hasNext)
                 {
                     int t;
-                    if (int.TryParse(args[++i], out t) && t >= 0 && t <= 5) cfg.InitialTab = t;
+                    if (int.TryParse(args[++i], out t) && t >= 0 && t <= 6) cfg.InitialTab = t;
                 }
                 else if (a == "--apply-profile" && hasNext) cfg.ApplyProfile = args[++i];
                 else if (a == "--preset" && hasNext)
@@ -80,6 +80,99 @@ namespace WinForge
         public ClickZone(RectangleF r, string key, object payload)
         {
             Rect = r; ActionKey = key; Payload = payload;
+        }
+    }
+
+    /// <summary>What the MicroWin tab shows and edits.</summary>
+    internal sealed class MicroWinState
+    {
+        public static readonly string[] OptionIds =
+        {
+            "apps", "legacy", "recall", "onedrive", "sponsored", "bypass", "bitlocker",
+            "reserved", "privacy", "account", "winforge", "drivers", "pcdrivers", "cleanup"
+        };
+
+        public MicroWinOptions Options = new MicroWinOptions();
+        public List<WimImageInfo> Images = new List<WimImageInfo>();
+        public string IsoName = "";
+        public long IsoBytes;
+        public bool Reading;
+        public string Error = "";
+        public long WorkFreeBytes = -1;
+        public bool OutputChosen;
+        public string LastOutput = "";
+        public long LastOutputBytes;
+        private static int _appCount = -1;
+
+        public MicroWinState() { Options.WorkDir = MicroWinEngine.DefaultWorkDir(); }
+
+        public static int AppCount
+        {
+            get
+            {
+                if (_appCount < 0)
+                {
+                    int n = 0;
+                    foreach (BloatAppItem b in DebloatEngine.BuildCatalog()) if (b.DefaultSafeBloat) n++;
+                    _appCount = n;
+                }
+                return _appCount;
+            }
+        }
+
+        public WimImageInfo Selected
+        {
+            get
+            {
+                foreach (WimImageInfo i in Images) if (i.Index == Options.ImageIndex) return i;
+                return null;
+            }
+        }
+
+        public bool Get(string id)
+        {
+            MicroWinOptions o = Options;
+            switch (id)
+            {
+                case "apps": return o.RemoveApps;
+                case "legacy": return o.RemoveLegacyComponents;
+                case "recall": return o.DisableRecall;
+                case "onedrive": return o.NoOneDrive;
+                case "sponsored": return o.BlockSponsoredApps;
+                case "bypass": return o.BypassRequirements;
+                case "bitlocker": return o.DisableAutoEncryption;
+                case "reserved": return o.DisableReservedStorage;
+                case "privacy": return o.SkipPrivacyQuestions;
+                case "account": return o.LocalAccount;
+                case "winforge": return o.CopyWinForge;
+                case "drivers": return !string.IsNullOrEmpty(o.DriverFolder);
+                case "pcdrivers": return o.ExportHostDrivers;
+                case "cleanup": return o.CleanupComponents;
+            }
+            return false;
+        }
+
+        /// <summary>Flips an on/off option. "account" and "drivers" are only switched off here; switching them on needs a dialog.</summary>
+        public void Toggle(string id)
+        {
+            MicroWinOptions o = Options;
+            switch (id)
+            {
+                case "apps": o.RemoveApps = !o.RemoveApps; break;
+                case "legacy": o.RemoveLegacyComponents = !o.RemoveLegacyComponents; break;
+                case "recall": o.DisableRecall = !o.DisableRecall; break;
+                case "onedrive": o.NoOneDrive = !o.NoOneDrive; break;
+                case "sponsored": o.BlockSponsoredApps = !o.BlockSponsoredApps; break;
+                case "bypass": o.BypassRequirements = !o.BypassRequirements; break;
+                case "bitlocker": o.DisableAutoEncryption = !o.DisableAutoEncryption; break;
+                case "reserved": o.DisableReservedStorage = !o.DisableReservedStorage; break;
+                case "privacy": o.SkipPrivacyQuestions = !o.SkipPrivacyQuestions; break;
+                case "account": o.LocalAccount = false; break;
+                case "winforge": o.CopyWinForge = !o.CopyWinForge; break;
+                case "drivers": o.DriverFolder = null; break;
+                case "pcdrivers": o.ExportHostDrivers = !o.ExportHostDrivers; break;
+                case "cleanup": o.CleanupComponents = !o.CleanupComponents; break;
+            }
         }
     }
 
@@ -155,6 +248,7 @@ namespace WinForge
         public bool TweaksReady = true;
         public bool FeaturesReady;
         public string OtherUserWarning = "";
+        public MicroWinState MicroWin = new MicroWinState();
 
         public event Action<string, object> ActionInvoked;
 
@@ -370,7 +464,8 @@ namespace WinForge
             else if (_activeTab == 2) _contentHeight = PaintDebloatTab(g, availW);
             else if (_activeTab == 3) _contentHeight = PaintUpdatesTab(g, availW);
             else if (_activeTab == 4) _contentHeight = PaintRepairTab(g, availW);
-            else _contentHeight = PaintAdvancedTab(g, availW);
+            else if (_activeTab == 5) _contentHeight = PaintAdvancedTab(g, availW);
+            else _contentHeight = PaintMicroWinTab(g, availW);
 
             if (_scrollY > MaxScroll()) _scrollY = MaxScroll();
 
@@ -1417,6 +1512,283 @@ namespace WinForge
             DrawText(g, text, _fBtn, fg, r, StringAlignment.Center);
         }
 
+        // ==================== TAB 6: MICROWIN (LEAN WINDOWS 11 ISO) ====================
+        private string Gb(long bytes)
+        {
+            double v = Math.Max(0, bytes) / (double)MicroWinEngine.GB;
+            return v.ToString(v >= 100 ? "0" : "0.0", Loc.Culture(_lang)) + " GB";
+        }
+
+        private void MicroWinOptionText(string id, out string title, out string desc)
+        {
+            MicroWinOptions o = MicroWin.Options;
+            switch (id)
+            {
+                case "apps":
+                    title = T("Remove preinstalled apps", "Önyüklü uygulamaları kaldır", "移除预装应用");
+                    desc = string.Format(T("Up to {0} promo & sponsored apps — the Debloat tab's safe list", "En fazla {0} tanıtım ve sponsorlu uygulama — Bloatware güvenli listesi", "最多 {0} 款推广应用 — 与“内置精简”页的安全列表相同"), MicroWinState.AppCount);
+                    break;
+                case "legacy":
+                    title = T("Remove legacy components", "Eski bileşenleri kaldır", "移除旧版组件");
+                    desc = T("Internet Explorer, WordPad, Steps Recorder, old Media Player…", "Internet Explorer, WordPad, Adım Kaydedici, eski Media Player…", "IE、写字板、步骤记录器、旧版媒体播放器等");
+                    break;
+                case "recall":
+                    title = T("Turn off Recall", "Recall'u kapat", "关闭 Recall");
+                    desc = T("Turns off the AI snapshot feature and blocks it by policy", "Yapay zekâ ekran kaydı özelliği kapanır, ilkeyle engellenir", "关闭 AI 快照功能并通过策略禁止");
+                    break;
+                case "onedrive":
+                    title = T("No automatic OneDrive", "OneDrive otomatik kurulmasın", "不自动安装 OneDrive");
+                    desc = T("New users don't get OneDrive installed at first sign-in", "Yeni kullanıcılara ilk girişte OneDrive kurulmaz", "新用户首次登录时不会安装 OneDrive");
+                    break;
+                case "sponsored":
+                    title = T("Block sponsored apps & tips", "Sponsorlu uygulama ve önerileri engelle", "阻止推广应用与提示");
+                    desc = T("No silent game installs, new Outlook, Dev Home or suggestions", "Sessiz oyun kurulumu, yeni Outlook, Dev Home ve öneri yok", "不静默安装游戏、新版 Outlook、Dev Home，无推荐");
+                    break;
+                case "bypass":
+                    title = T("Skip hardware & internet checks", "Donanım ve internet şartını atla", "跳过硬件与联网检查");
+                    desc = T("Installs without TPM 2.0, Secure Boot, 4 GB RAM or internet", "TPM 2.0, Güvenli Önyükleme, 4 GB RAM, internet gerekmez", "无需 TPM 2.0、安全启动、4 GB 内存或联网");
+                    break;
+                case "bitlocker":
+                    title = T("No automatic BitLocker encryption", "Otomatik BitLocker şifrelemesi olmasın", "不自动启用 BitLocker 加密");
+                    desc = T("Windows won't encrypt the drive by itself during setup", "Windows kurulumda diski kendiliğinden şifrelemez", "安装期间 Windows 不会自动加密磁盘");
+                    break;
+                case "reserved":
+                    title = T("Turn off reserved storage", "Ayrılmış depolamayı kapat", "关闭保留存储");
+                    desc = T("Frees the ~7 GB that Windows keeps aside for updates", "Güncellemeler için ayrılan ~7 GB alan serbest kalır", "释放为更新预留的约 7 GB 空间");
+                    break;
+                case "privacy":
+                    title = T("Skip setup questions", "Kurulum sorularını atla", "跳过设置问题");
+                    desc = T("Hides the license and privacy pages; privacy options off", "Lisans ve gizlilik sayfaları atlanır; gizlilik seçenekleri kapalı", "跳过许可与隐私页面，隐私选项全部关闭");
+                    break;
+                case "account":
+                    title = T("Create a local account", "Yerel hesap oluştur", "创建本地账户");
+                    desc = o.LocalAccount
+                        ? string.Format(T("“{0}” · administrator · no Microsoft account needed", "“{0}” · yönetici · Microsoft hesabı gerekmez", "“{0}” · 管理员 · 无需微软账户"), o.UserName)
+                        : T("An administrator account instead of a Microsoft account", "Microsoft hesabı yerine yerel yönetici hesabı", "使用本地管理员账户代替微软账户");
+                    break;
+                case "winforge":
+                    title = T("Add WinForge to the new system", "Yeni sisteme WinForge ekle", "在新系统中加入 WinForge");
+                    desc = string.Format(T("WinForge {0} on the desktop and in Start after setup", "WinForge {0} kurulumdan sonra masaüstünde ve Başlat'ta", "安装后 WinForge {0} 位于桌面和开始菜单"), AppInfo.Version);
+                    break;
+                case "drivers":
+                    title = T("Add drivers from a folder", "Klasörden sürücü ekle", "从文件夹添加驱动");
+                    desc = !string.IsNullOrEmpty(o.DriverFolder) ? o.DriverFolder
+                        : T("Storage, network or chipset drivers (.inf) Windows lacks", "Windows'ta olmayan depolama, ağ, yonga seti sürücüleri (.inf)", "Windows 缺少的存储、网卡或芯片组驱动 (.inf)");
+                    break;
+                case "pcdrivers":
+                    title = T("Add this PC's drivers", "Bu bilgisayarın sürücülerini ekle", "加入本机驱动程序");
+                    desc = T("Copies the drivers installed on this PC into the new Windows", "Bu bilgisayarda kurulu sürücüler yeni Windows'a kopyalanır", "将本机已安装的驱动复制到新系统");
+                    break;
+                default:
+                    title = T("Shrink the image", "Görüntüyü küçült", "压缩映像");
+                    desc = T("Component cleanup: smaller ISO, up to ~30 minutes longer", "Bileşen temizliği: daha küçük ISO, en fazla ~30 dakika daha uzun", "组件清理：ISO 更小，最多额外耗时约 30 分钟");
+                    break;
+            }
+        }
+
+        private static string CommonImagePrefix(List<WimImageInfo> images)
+        {
+            const string p = "Windows 11 ";
+            foreach (WimImageInfo im in images)
+                if (!im.Title.StartsWith(p, StringComparison.OrdinalIgnoreCase) || im.Title.Length <= p.Length) return "";
+            return p;
+        }
+
+        private int PaintMicroWinTab(Graphics g, float availW)
+        {
+            MicroWinState mw = MicroWin;
+            MicroWinOptions o = mw.Options;
+            WimImageInfo sel = mw.Selected;
+            bool can = !_isBusy && !mw.Reading;
+            float pad = Sf(14f);
+            float y = -_scrollY;
+
+            DrawText(g, T("MICROWIN · YOUR OWN LEAN WINDOWS 11 ISO", "MICROWIN · KENDİ SADE WINDOWS 11 ISO'NUZ", "MICROWIN · 制作您自己的精简 Windows 11 ISO"),
+                _fSection, ColCyan, new RectangleF(Sf(2f), y, availW, Sf(20f)), StringAlignment.Near);
+            y += Sf(22f);
+            DrawText(g, T("Takes an official Microsoft ISO, removes the clutter and builds a new bootable ISO. This PC is not changed.",
+                          "Resmi Microsoft ISO'sundaki gereksizleri ayıklar ve yeni, önyüklenebilir bir ISO oluşturur. Bu bilgisayar değişmez.",
+                          "基于微软官方 ISO，移除冗余内容并生成新的可启动 ISO。不会更改本机。"),
+                _fSub, ColTextSecondary, new RectangleF(Sf(2f), y, availW, Sf(18f)), StringAlignment.Near);
+            y += Sf(28f);
+
+            // 1 · source ISO
+            float h1 = Sf(66f);
+            RectangleF c1 = new RectangleF(0, y, availW, h1);
+            if (c1.Bottom >= -4 && c1.Top <= ClientSize.Height + 4)
+            {
+                bool good = sel != null && mw.Error.Length == 0;
+                DrawBox(g, c1, Sf(9f), ColCard, good ? ColSafeBd : (mw.Error.Length > 0 ? ColDangerBd : ColBorder));
+                RectangleF bPick = new RectangleF(c1.Right - pad - Sf(112f), c1.Y + (h1 - Sf(28f)) * 0.5f, Sf(112f), Sf(28f));
+                DrawPillBtn(g, bPick, T("Choose ISO…", "ISO Seç…", "选择 ISO…"), IsHovered("mw_pick_iso", null), string.IsNullOrEmpty(o.IsoPath), can);
+                if (can) AddZone(bPick, "mw_pick_iso", null);
+                RectangleF bDl = new RectangleF(bPick.X - Sf(8f) - Sf(162f), bPick.Y, Sf(162f), Sf(28f));
+                DrawPillBtn(g, bDl, T("Download from Microsoft ↗", "Microsoft'tan İndir ↗", "从微软官网下载 ↗"), IsHovered("mw_download", null), false, true);
+                AddZone(bDl, "mw_download", null);
+
+                float tx = c1.X + pad, right = bDl.X - Sf(12f);
+                DrawTextTight(g, T("1 · Windows 11 ISO", "1 · Windows 11 ISO", "1 · Windows 11 ISO"), _fTitle, ColTextPrimary, new RectangleF(tx, c1.Y + Sf(10f), right - tx, Sf(20f)));
+                string sub; Color subCol = ColTextSecondary;
+                if (mw.Reading) sub = T("Reading the editions in the ISO…", "ISO'daki sürümler okunuyor…", "正在读取 ISO 中的版本…");
+                else if (mw.Error.Length > 0) { sub = mw.Error; subCol = ColDanger; }
+                else if (!string.IsNullOrEmpty(o.IsoPath)) { sub = mw.IsoName + "  ·  " + Gb(mw.IsoBytes); subCol = ColTextBody; }
+                else sub = T("Download the Windows 11 (x64) ISO from Microsoft, then choose the file here.",
+                             "Windows 11 (x64) ISO'sunu Microsoft'tan indirin, sonra dosyayı burada seçin.",
+                             "请先从微软官网下载 Windows 11 (x64) ISO，然后在此选择该文件。");
+                DrawText(g, sub, _fSub, subCol, new RectangleF(tx, c1.Y + Sf(35f), right - tx, Sf(20f)), StringAlignment.Near);
+            }
+            y += h1 + Sf(8f);
+
+            // 2 · edition
+            if (mw.Images.Count > 0)
+            {
+                string prefix = CommonImagePrefix(mw.Images);
+                float chipH = Sf(28f), gap = Sf(8f), cx0 = pad, cx1 = availW - pad;
+                List<RectangleF> chips = new List<RectangleF>();
+                List<string> labels = new List<string>();
+                float cx = cx0, cy = 0f;
+                foreach (WimImageInfo im in mw.Images)
+                {
+                    string lbl = im.Title.Substring(prefix.Length);
+                    float w = Math.Min(cx1 - cx0, MeasureTight(g, lbl, _fBtn).Width + Sf(26f));
+                    if (cx > cx0 && cx + w > cx1) { cx = cx0; cy += chipH + gap; }
+                    chips.Add(new RectangleF(cx, cy, w, chipH));
+                    labels.Add(lbl);
+                    cx += w + gap;
+                }
+                float chipsTop = Sf(38f);
+                float h2 = chipsTop + cy + chipH + Sf(36f);
+                RectangleF c2 = new RectangleF(0, y, availW, h2);
+                if (c2.Bottom >= -4 && c2.Top <= ClientSize.Height + 4)
+                {
+                    DrawBox(g, c2, Sf(9f), ColCard, ColBorder);
+                    string head = T("2 · Edition", "2 · Sürüm", "2 · 版本") + (prefix.Length > 0 ? "  ·  " + prefix.Trim() : "");
+                    DrawTextTight(g, head, _fTitle, ColTextPrimary, new RectangleF(pad, c2.Y + Sf(10f), availW - pad * 2f, Sf(20f)));
+                    for (int i = 0; i < chips.Count; i++)
+                    {
+                        WimImageInfo im = mw.Images[i];
+                        RectangleF r = new RectangleF(chips[i].X, c2.Y + chipsTop + chips[i].Y, chips[i].Width, chipH);
+                        bool isSel = sel != null && im.Index == sel.Index;
+                        bool ok = im.Supported && can;
+                        if (isSel)
+                        {
+                            DrawBox(g, r, Sf(7f), ColCyanBg, ColCyan);
+                            DrawText(g, labels[i], _fBtn, ColCyan, r, StringAlignment.Center);
+                        }
+                        else DrawPillBtn(g, r, labels[i], IsHovered("mw_edition", im), false, ok);
+                        if (ok && !isSel) AddZone(r, "mw_edition", im);
+                    }
+                    string info = sel == null ? T("Choose the edition to build.", "Oluşturulacak sürümü seçin.", "请选择要制作的版本。")
+                        : string.Format(T("{0} · build {1} · {2} · {3} · {4} when installed", "{0} · derleme {1} · {2} · {3} · kurulu boyut {4}", "{0} · 版本号 {1} · {2} · {3} · 安装后 {4}"),
+                            sel.EditionId.Length > 0 ? sel.EditionId : sel.Title, sel.VersionText, sel.ArchName, sel.DefaultLanguage, Gb(sel.TotalBytes));
+                    DrawText(g, info, _fSub, ColTextSecondary, new RectangleF(pad, c2.Bottom - Sf(28f), availW - pad * 2f, Sf(18f)), StringAlignment.Near);
+                }
+                y += h2 + Sf(8f);
+            }
+
+            // 3 · options
+            y += Sf(6f);
+            DrawText(g, T("3 · WHAT MICROWIN CHANGES", "3 · MICROWIN NELERİ DEĞİŞTİRİR", "3 · MICROWIN 定制内容"), _fSection, ColCyan, new RectangleF(Sf(2f), y, availW, Sf(20f)), StringAlignment.Near);
+            y += Sf(26f);
+            int cols = availW >= Sf(660f) ? 2 : 1;
+            float ogap = Sf(8f), oh = Sf(54f);
+            float ow = (availW - ogap * (cols - 1)) / cols;
+            string[] ids = MicroWinState.OptionIds;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int col = i % cols;
+                RectangleF r = new RectangleF(col * (ow + ogap), y, ow, oh);
+                if (r.Bottom >= -4 && r.Top <= ClientSize.Height + 4) PaintMicroWinOption(g, r, ids[i], can);
+                if (col == cols - 1 || i == ids.Length - 1) y += oh + ogap;
+            }
+
+            // 4 · create
+            y += Sf(6f);
+            DrawText(g, T("4 · CREATE", "4 · OLUŞTUR", "4 · 生成"), _fSection, ColCyan, new RectangleF(Sf(2f), y, availW, Sf(20f)), StringAlignment.Near);
+            y += Sf(26f);
+            float h4 = Sf(160f);
+            RectangleF c4 = new RectangleF(0, y, availW, h4);
+            if (c4.Bottom >= -4 && c4.Top <= ClientSize.Height + 4)
+            {
+                DrawBox(g, c4, Sf(9f), ColCard, ColBorder);
+                float lx = c4.X + pad, vx = lx + Sf(118f), bw = Sf(92f);
+
+                float ry = c4.Y + Sf(12f);
+                RectangleF bOut = new RectangleF(c4.Right - pad - bw, ry, bw, Sf(26f));
+                DrawText(g, T("Save as", "Kayıt yeri", "保存到"), _fSub, ColTextSecondary, new RectangleF(lx, ry, vx - lx - Sf(6f), Sf(26f)), StringAlignment.Near);
+                DrawText(g, string.IsNullOrEmpty(o.OutputIso) ? T("(choose an ISO and an edition first)", "(önce ISO ve sürüm seçin)", "（请先选择 ISO 和版本）") : o.OutputIso,
+                    _fSub, ColTextBody, new RectangleF(vx, ry, bOut.X - vx - Sf(10f), Sf(26f)), StringAlignment.Near);
+                bool canOut = can && sel != null;
+                DrawPillBtn(g, bOut, T("Change…", "Değiştir…", "更改…"), IsHovered("mw_out", null), false, canOut);
+                if (canOut) AddZone(bOut, "mw_out", null);
+
+                ry += Sf(34f);
+                RectangleF bWork = new RectangleF(c4.Right - pad - bw, ry, bw, Sf(26f));
+                long need = MicroWinEngine.RequiredWorkBytes(mw.IsoBytes > 0 ? mw.IsoBytes : 6L * MicroWinEngine.GB);
+                string workTxt = (o.WorkDir ?? "") + (mw.WorkFreeBytes >= 0
+                    ? "  ·  " + string.Format(T("{0} free, about {1} needed", "{0} boş, yaklaşık {1} gerekli", "可用 {0}，约需 {1}"), Gb(mw.WorkFreeBytes), Gb(need)) : "");
+                bool lowSpace = mw.WorkFreeBytes >= 0 && mw.WorkFreeBytes < need;
+                DrawText(g, T("Work folder", "Çalışma klasörü", "工作文件夹"), _fSub, ColTextSecondary, new RectangleF(lx, ry, vx - lx - Sf(6f), Sf(26f)), StringAlignment.Near);
+                DrawText(g, workTxt, _fSub, lowSpace ? ColDanger : ColTextBody, new RectangleF(vx, ry, bWork.X - vx - Sf(10f), Sf(26f)), StringAlignment.Near);
+                DrawPillBtn(g, bWork, T("Change…", "Değiştir…", "更改…"), IsHovered("mw_workdir", null), false, can);
+                if (can) AddZone(bWork, "mw_workdir", null);
+
+                ry += Sf(36f);
+                DrawText(g, T("Takes about 20–60 minutes. All work happens in the work folder, which is deleted afterwards.",
+                              "Yaklaşık 20–60 dakika sürer. Tüm işlem çalışma klasöründe yapılır; klasör sonra silinir.",
+                              "约需 20–60 分钟。所有操作都在工作文件夹中进行，完成后自动删除。"),
+                    _fSub, ColTextMuted, new RectangleF(lx, ry, availW - pad * 2f, Sf(20f)), StringAlignment.Near);
+
+                RectangleF bBuild = new RectangleF(c4.Right - pad - Sf(200f), c4.Bottom - Sf(12f) - Sf(32f), Sf(200f), Sf(32f));
+                bool ready = can && _isAdmin && sel != null && sel.Supported && !string.IsNullOrEmpty(o.OutputIso);
+                DrawPillBtn(g, bBuild, T("Create MicroWin ISO", "MicroWin ISO Oluştur", "生成 MicroWin ISO"), IsHovered("mw_build", null), true, ready);
+                if (ready) AddZone(bBuild, "mw_build", null);
+
+                float hintRight = bBuild.X - Sf(12f);
+                string hint = ""; Color hc = ColTextSecondary;
+                if (!_isAdmin) { hint = T("Needs administrator rights — click 'Admin ↗' at the top.", "Yönetici izni gerekir — üstteki 'Yönetici ↗' butonuna tıklayın.", "需要管理员权限 — 请点击顶部「管理员 ↗」。"); hc = ColAmber; }
+                else if (sel == null) hint = T("Choose a Windows 11 ISO and an edition first.", "Önce bir Windows 11 ISO'su ve sürüm seçin.", "请先选择 Windows 11 ISO 和版本。");
+                else if (mw.LastOutput.Length > 0)
+                {
+                    RectangleF bOpen = new RectangleF(bBuild.X - Sf(8f) - Sf(118f), bBuild.Y, Sf(118f), Sf(32f));
+                    DrawPillBtn(g, bOpen, T("Show the ISO", "ISO'yu Göster", "打开所在位置"), IsHovered("mw_open", null), false, !_isBusy);
+                    if (!_isBusy) AddZone(bOpen, "mw_open", null);
+                    hintRight = bOpen.X - Sf(12f);
+                    hint = "✓ " + System.IO.Path.GetFileName(mw.LastOutput) + "  ·  " + Gb(mw.LastOutputBytes);
+                    hc = ColSafe;
+                }
+                else if (lowSpace) { hint = T("Not enough free space for the work folder — choose another drive.", "Çalışma klasörü için yeterli boş alan yok — başka sürücü seçin.", "工作文件夹空间不足 — 请选择其他磁盘。"); hc = ColDanger; }
+                if (hint.Length > 0)
+                    DrawText(g, hint, _fSub, hc, new RectangleF(lx, bBuild.Y, Math.Max(Sf(40f), hintRight - lx), bBuild.Height), StringAlignment.Near);
+            }
+            y += h4 + Sf(8f);
+
+            return (int)Math.Ceiling(y + _scrollY + Sf(8f));
+        }
+
+        private void PaintMicroWinOption(Graphics g, RectangleF r, string id, bool can)
+        {
+            bool on = MicroWin.Get(id);
+            bool hasBtn = on && (id == "account" || id == "drivers");
+            string btnKey = id == "account" ? "mw_account" : "mw_drivers";
+            RectangleF btn = hasBtn ? new RectangleF(r.Right - Sf(12f) - Sf(84f), r.Y + (r.Height - Sf(26f)) * 0.5f, Sf(84f), Sf(26f)) : RectangleF.Empty;
+            RectangleF zone = hasBtn ? new RectangleF(r.X, r.Y, btn.X - Sf(6f) - r.X, r.Height) : r;
+            bool hov = can && IsHovered("mw_opt", id);
+            DrawBox(g, r, Sf(9f), hov ? ColCardHover : ColCard, on ? ColCyanBd : (hov ? ColBorderHover : ColBorder));
+            DrawCheckbox(g, new RectangleF(r.X + Sf(14f), r.Y + (r.Height - Sf(18f)) * 0.5f, Sf(18f), Sf(18f)), on, ColCyan);
+            string title, desc;
+            MicroWinOptionText(id, out title, out desc);
+            float tx = r.X + Sf(44f), right = (hasBtn ? btn.X : r.Right) - Sf(10f);
+            DrawTextTight(g, title, _fTitle, on ? ColTextPrimary : ColTextBody, new RectangleF(tx, r.Y + Sf(8f), right - tx, Sf(20f)));
+            DrawText(g, desc, _fSub, ColTextSecondary, new RectangleF(tx, r.Y + Sf(29f), right - tx, Sf(18f)), StringAlignment.Near);
+            if (can) AddZone(zone, "mw_opt", id);
+            if (hasBtn)
+            {
+                DrawPillBtn(g, btn, T("Change…", "Değiştir…", "更改…"), IsHovered(btnKey, null), false, can);
+                if (can) AddZone(btn, btnKey, null);
+            }
+        }
+
         // ==================== SHARED DRAWING HELPERS ====================
         private void DrawCheckbox(Graphics g, RectangleF r, bool isChecked, Color activeColor)
         {
@@ -1537,6 +1909,136 @@ namespace WinForge
         }
     }
 
+    /// <summary>Dark dialog for MicroWin's local account: user name and password (typed twice).</summary>
+    internal sealed class MicroWinAccountDialog : Form
+    {
+        private static readonly Color DBg = Color.FromArgb(13, 17, 23);
+        private static readonly Color DCard = Color.FromArgb(22, 27, 34);
+        private static readonly Color DText = Color.FromArgb(204, 212, 220);
+        private static readonly Color DMuted = Color.FromArgb(139, 148, 158);
+        private readonly string _lang;
+        private readonly TextBox _name, _pw, _pw2;
+        private readonly Label _err;
+        private readonly List<Font> _fonts = new List<Font>();
+
+        public string AccountName { get { return _name.Text; } }
+        public string AccountPassword { get { return _pw.Text; } }
+
+        private string T(string en, string tr, string zh) { return Loc.T(_lang, en, tr, zh); }
+
+        public MicroWinAccountDialog(string lang, float scale, string name, string password)
+        {
+            _lang = lang ?? "en";
+            float s = scale <= 0 ? 1f : scale;
+            Func<float, int> S = delegate(float v) { return (int)Math.Round(v * s); };
+            string fam = Loc.FontFamily(_lang);
+            Font fNorm = new Font(fam, 12.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font fBold = new Font(fam, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            Font fSmall = new Font(fam, 11.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
+            _fonts.Add(fNorm); _fonts.Add(fBold); _fonts.Add(fSmall);
+
+            AutoScaleMode = AutoScaleMode.None;
+            Font = fNorm;
+            Text = T("MicroWin · Local account", "MicroWin · Yerel hesap", "MicroWin · 本地账户");
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; ShowIcon = false;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = DBg; ForeColor = DText;
+            ClientSize = new Size(S(420), S(356));
+
+            int x = S(20), w = S(380), y = S(16);
+            _name = AddField(T("User name (up to 20 characters)", "Kullanıcı adı (en fazla 20 karakter)", "用户名（最多 20 个字符）"), x, ref y, w, S, fNorm, false);
+            _name.MaxLength = 20;
+            _name.Text = name ?? "";
+            _pw = AddField(T("Password (may be empty)", "Parola (boş bırakılabilir)", "密码（可留空）"), x, ref y, w, S, fNorm, true);
+            _pw.MaxLength = 127;
+            _pw.Text = password ?? "";
+            _pw2 = AddField(T("Confirm password", "Parolayı tekrar girin", "确认密码"), x, ref y, w, S, fNorm, true);
+            _pw2.MaxLength = 127;
+            _pw2.Text = password ?? "";
+
+            Label note = new Label();
+            note.Font = fSmall; note.ForeColor = DMuted; note.BackColor = DBg;
+            note.SetBounds(x, y + S(2), w, S(64));
+            note.Text = T("Windows Setup creates this administrator account and skips the Microsoft account. The password is stored in the ISO's answer file, where anyone with the ISO can read it — change it after setup if you share the ISO.",
+                          "Windows Kurulumu bu yönetici hesabını oluşturur ve Microsoft hesabını atlar. Parola ISO'daki yanıt dosyasında saklanır ve ISO'ya sahip herkes okuyabilir — ISO'yu paylaşacaksanız kurulumdan sonra parolayı değiştirin.",
+                          "Windows 安装程序会创建此管理员账户并跳过微软账户。密码保存在 ISO 的应答文件中，任何拿到 ISO 的人都能读取 — 如需分享 ISO，请在安装后修改密码。");
+            Controls.Add(note);
+            y += S(70);
+
+            _err = new Label();
+            _err.Font = fSmall; _err.ForeColor = Color.FromArgb(248, 113, 113); _err.BackColor = DBg;
+            _err.SetBounds(x, y, w, S(36));
+            Controls.Add(_err);
+
+            Button ok = MakeButton(T("OK", "Tamam", "确定"), true, fBold);
+            ok.SetBounds(ClientSize.Width - S(20) - S(100) * 2 - S(10), ClientSize.Height - S(16) - S(32), S(100), S(32));
+            ok.Click += delegate { TryAccept(); };
+            Button cancel = MakeButton(T("Cancel", "İptal", "取消"), false, fBold);
+            cancel.SetBounds(ClientSize.Width - S(20) - S(100), ok.Top, S(100), S(32));
+            cancel.DialogResult = DialogResult.Cancel;
+            Controls.Add(ok); Controls.Add(cancel);
+            AcceptButton = ok;
+            CancelButton = cancel;
+        }
+
+        private TextBox AddField(string label, int x, ref int y, int w, Func<float, int> S, Font font, bool password)
+        {
+            Label l = new Label();
+            l.Text = label; l.Font = font; l.ForeColor = DMuted; l.BackColor = DBg;
+            l.SetBounds(x, y, w, S(20));
+            Controls.Add(l);
+            TextBox t = new TextBox();
+            t.Font = font; t.BackColor = DCard; t.ForeColor = Color.FromArgb(240, 246, 252);
+            t.BorderStyle = BorderStyle.FixedSingle;
+            t.UseSystemPasswordChar = password;
+            t.SetBounds(x, y + S(22), w, S(26));
+            Controls.Add(t);
+            y += S(60);
+            return t;
+        }
+
+        private static Button MakeButton(string text, bool primary, Font font)
+        {
+            Button b = new Button();
+            b.Text = text; b.Font = font;
+            b.FlatStyle = FlatStyle.Flat;
+            b.UseVisualStyleBackColor = false;
+            b.BackColor = primary ? Color.FromArgb(16, 124, 88) : Color.FromArgb(30, 37, 48);
+            b.ForeColor = primary ? Color.White : Color.FromArgb(204, 212, 220);
+            b.FlatAppearance.BorderColor = primary ? Color.FromArgb(52, 211, 153) : Color.FromArgb(58, 70, 88);
+            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(20, 148, 105) : Color.FromArgb(44, 54, 68);
+            b.Cursor = Cursors.Hand;
+            return b;
+        }
+
+        private void TryAccept()
+        {
+            string why;
+            if (!MicroWinEngine.IsValidAccountName(_name.Text, _lang, out why)) { _err.Text = why; _name.Focus(); return; }
+            if (_pw.Text != _pw2.Text)
+            {
+                _err.Text = T("The passwords do not match.", "Parolalar aynı değil.", "两次输入的密码不一致。");
+                _pw2.Focus(); _pw2.SelectAll();
+                return;
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            WinNative.ApplyDarkTitleBar(Handle, DBg, Color.FromArgb(240, 246, 252));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) foreach (Font f in _fonts) f.Dispose();
+        }
+    }
+
     internal sealed class MainForm : Form
     {
         private const int LogicalW = 960;
@@ -1572,6 +2074,8 @@ namespace WinForge
         private int _activeTab;
         private bool _isBusy;
         private volatile bool _cancelFlag;
+        private volatile bool _microWinRunning;
+        private bool _closeWhenIdle;
         private bool _consoleOpen;
         private float _progressRatio;
         private string _statusText = "";
@@ -1738,6 +2242,31 @@ namespace WinForge
                 _content.RegScan.MruCount = 6;
                 for (int i = 0; i < 46; i++)
                     _content.RegScan.Entries.Add(new RegistryJunkEntry());
+
+                MicroWinState mw = _content.MicroWin;
+                mw.Options.IsoPath = @"C:\Users\Demo\Downloads\Win11_25H2_English_x64.iso";
+                mw.IsoName = "Win11_25H2_English_x64.iso";
+                mw.IsoBytes = 7713587200L;
+                string[,] eds =
+                {
+                    { "Home", "Core" }, { "Home N", "CoreN" }, { "Home Single Language", "CoreSingleLanguage" }, { "Education", "Education" },
+                    { "Education N", "EducationN" }, { "Pro", "Professional" }, { "Pro N", "ProfessionalN" }, { "Pro Education", "ProfessionalEducation" },
+                    { "Pro Education N", "ProfessionalEducationN" }, { "Pro for Workstations", "ProfessionalWorkstation" }, { "Pro N for Workstations", "ProfessionalWorkstationN" }
+                };
+                for (int i = 0; i < eds.GetLength(0); i++)
+                {
+                    WimImageInfo im = new WimImageInfo();
+                    im.Index = i + 1; im.Name = "Windows 11 " + eds[i, 0]; im.DisplayName = im.Name; im.EditionId = eds[i, 1];
+                    im.InstallationType = "Client"; im.Arch = 9; im.Major = 10; im.Build = 26200; im.SpBuild = 6584;
+                    im.DefaultLanguage = "en-US"; im.TotalBytes = 19450000000L;
+                    mw.Images.Add(im);
+                }
+                mw.Options.ImageIndex = 6;
+                mw.Options.OutputIso = @"C:\Users\Demo\Downloads\MicroWin-Win11-26200-Professional-en-US.iso";
+                mw.Options.LocalAccount = true;
+                mw.Options.UserName = "Alex";
+                mw.Options.WorkDir = @"C:\WinForge-MicroWin";
+                mw.WorkFreeBytes = 122600000000L;
             }
             else
             {
@@ -1750,9 +2279,9 @@ namespace WinForge
                 _content.ChocoOk = WingetEngine.IsChocoAvailableQuick();
             }
             _statusText = string.Format(T(
-                "Ready · {0} apps · {1} reversible tweaks · {2} debloat items · Updates & DNS · {3} features · {4} repairs.",
-                "Hazır · {0} uygulama · {1} geri alınabilir ayar · {2} bloatware · Güncelleme ve DNS · {3} özellik · {4} onarım.",
-                "就绪 · {0} 款软件 · {1} 项可还原优化 · {2} 项预装精简 · 更新与 DNS · {3} 项功能 · {4} 项修复。"),
+                "Ready · {0} apps · {1} reversible tweaks · {2} debloat items · Updates & DNS · {3} features · {4} repairs · MicroWin.",
+                "Hazır · {0} uygulama · {1} geri alınabilir ayar · {2} bloatware · Güncelleme ve DNS · {3} özellik · {4} onarım · MicroWin.",
+                "就绪 · {0} 款软件 · {1} 项可还原优化 · {2} 项预装精简 · 更新与 DNS · {3} 项功能 · {4} 项修复 · MicroWin。"),
                 _content.Apps.Count, _content.Tweaks.Count, _content.BloatApps.Count, _content.WinFeatures.Count, _content.Repairs.Count);
         }
 
@@ -2003,6 +2532,7 @@ namespace WinForge
         {
             if (_activeTab == tab) return;
             _activeTab = tab;
+            if (tab == 6 && !_cfg.DemoMode) MicroWinRefreshFreeSpace();
             _content.Configure(_scale, Lang, _activeTab, _isAdmin, _isBusy);
             LayoutAll();
             Invalidate();
@@ -2020,6 +2550,7 @@ namespace WinForge
 
         private void OnContentAction(string key, object payload)
         {
+            if (key.StartsWith("mw_", StringComparison.Ordinal)) { OnMicroWinAction(key, payload); return; }
             if (key == "app_toggle")
             {
                 WingetAppItem app = payload as WingetAppItem;
@@ -2608,6 +3139,334 @@ namespace WinForge
             }
         }
 
+        // ==================== MICROWIN ====================
+        private void OnMicroWinAction(string key, object payload)
+        {
+            MicroWinState mw = _content.MicroWin;
+            if (key == "mw_download")
+            {
+                if (!_cfg.DemoMode) WinNative.OpenUrl("https://www.microsoft.com/software-download/windows11");
+                return;
+            }
+            if (_isBusy || mw.Reading) return;
+            if (key == "mw_pick_iso") MicroWinPickIso();
+            else if (key == "mw_edition")
+            {
+                WimImageInfo im = payload as WimImageInfo;
+                if (im == null || !im.Supported) return;
+                mw.Options.ImageIndex = im.Index;
+                if (!mw.OutputChosen) MicroWinDefaultOutput();
+            }
+            else if (key == "mw_opt")
+            {
+                string id = payload as string;
+                if (id == null) return;
+                if (id == "account" && !mw.Options.LocalAccount) MicroWinEditAccount();
+                else if (id == "drivers" && string.IsNullOrEmpty(mw.Options.DriverFolder)) MicroWinPickDrivers();
+                else mw.Toggle(id);
+            }
+            else if (key == "mw_account") MicroWinEditAccount();
+            else if (key == "mw_drivers") MicroWinPickDrivers();
+            else if (key == "mw_workdir") MicroWinPickWorkDir();
+            else if (key == "mw_out") MicroWinPickOutput();
+            else if (key == "mw_build") MicroWinBuild();
+            else if (key == "mw_open")
+            {
+                if (!_cfg.DemoMode && System.IO.File.Exists(mw.LastOutput)) WinNative.ShowInExplorer(mw.LastOutput);
+                return;
+            }
+            _content.Invalidate();
+            Invalidate();
+        }
+
+        private void MicroWinRefreshFreeSpace()
+        {
+            MicroWinState mw = _content.MicroWin;
+            try { mw.WorkFreeBytes = new System.IO.DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(mw.Options.WorkDir))).AvailableFreeSpace; }
+            catch { mw.WorkFreeBytes = -1; }
+            _content.Invalidate();
+        }
+
+        private void MicroWinDefaultOutput()
+        {
+            MicroWinState mw = _content.MicroWin;
+            WimImageInfo sel = mw.Selected;
+            if (sel == null || string.IsNullOrEmpty(mw.Options.IsoPath)) { mw.Options.OutputIso = null; return; }
+            string dir = System.IO.Path.GetDirectoryName(mw.Options.IsoPath);
+            mw.Options.OutputIso = System.IO.Path.Combine(dir, MicroWinEngine.DefaultOutputName(sel));
+        }
+
+        private void MicroWinStatus(string text, bool ok)
+        {
+            _statusText = text;
+            _statusIsSuccess = ok;
+            _content.Invalidate();
+            Invalidate();
+        }
+
+        private void MicroWinPickIso()
+        {
+            if (_cfg.DemoMode) return;
+            string iso;
+            using (OpenFileDialog dlg = new OpenFileDialog())
+            {
+                dlg.Title = T("Choose a Windows 11 ISO", "Windows 11 ISO'su seçin", "选择 Windows 11 ISO");
+                dlg.Filter = T("Disc images (*.iso)|*.iso", "Disk görüntüleri (*.iso)|*.iso", "光盘映像 (*.iso)|*.iso");
+                string dl = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                if (System.IO.Directory.Exists(dl)) dlg.InitialDirectory = dl;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                iso = dlg.FileName;
+            }
+            MicroWinState mw = _content.MicroWin;
+            mw.Options.IsoPath = iso;
+            mw.IsoName = System.IO.Path.GetFileName(iso);
+            try { mw.IsoBytes = new System.IO.FileInfo(iso).Length; } catch { mw.IsoBytes = 0; }
+            mw.Images = new List<WimImageInfo>();
+            mw.Options.ImageIndex = 0;
+            mw.Error = "";
+            mw.LastOutput = "";
+            mw.Reading = true;
+            if (!mw.OutputChosen) mw.Options.OutputIso = null;
+            MicroWinRefreshFreeSpace();
+            AppendLog("[MicroWin] Reading " + iso);
+            RunAsyncCheck(T("Reading the editions in the ISO...", "ISO'daki sürümler okunuyor...", "正在读取 ISO 中的版本..."), false, delegate
+            {
+                string error = null;
+                List<WimImageInfo> images = null;
+                try { images = MicroWinReadIso(iso, out error); }
+                finally
+                {
+                    List<WimImageInfo> found = images;
+                    string err = error;
+                    SafeInvoke(delegate
+                    {
+                        mw.Reading = false;
+                        if (!string.Equals(mw.Options.IsoPath, iso, StringComparison.OrdinalIgnoreCase)) return;
+                        mw.Images = found ?? new List<WimImageInfo>();
+                        mw.Error = err ?? (found == null ? T("The ISO could not be read.", "ISO okunamadı.", "无法读取此 ISO。") : "");
+                        WimImageInfo pick = null;
+                        foreach (WimImageInfo w in mw.Images)
+                            if (w.Supported && string.Equals(w.EditionId, "Professional", StringComparison.OrdinalIgnoreCase)) { pick = w; break; }
+                        if (pick == null) foreach (WimImageInfo w in mw.Images) if (w.Supported) { pick = w; break; }
+                        mw.Options.ImageIndex = (pick != null && mw.Error.Length == 0) ? pick.Index : 0;
+                        if (!mw.OutputChosen) MicroWinDefaultOutput();
+                        _content.Invalidate();
+                    });
+                }
+                return error == null && images != null;
+            }, T("ISO ready — choose the edition and options, then click 'Create MicroWin ISO'.",
+                 "ISO hazır — sürümü ve seçenekleri belirleyip 'MicroWin ISO Oluştur'a tıklayın.",
+                 "ISO 已就绪 — 选择版本和选项后点击「生成 MicroWin ISO」。"),
+               T("This ISO cannot be used — the reason is shown in the MicroWin tab.",
+                 "Bu ISO kullanılamıyor — nedeni MicroWin sekmesinde yazıyor.",
+                 "无法使用此 ISO — 原因见 MicroWin 页。"));
+        }
+
+        /// <summary>Opens the ISO read-only, lists its editions and closes it again. Errors come back localized.</summary>
+        private List<WimImageInfo> MicroWinReadIso(string iso, out string error)
+        {
+            error = null;
+            bool ours;
+            string root;
+            try { root = DiskImage.Attach(iso, out ours, AppendLog); }
+            catch (Exception ex)
+            {
+                AppendLog("[MicroWin] " + ex.Message);
+                error = T("Windows could not open this file as a disc image.", "Windows bu dosyayı disk görüntüsü olarak açamadı.", "Windows 无法将此文件作为光盘映像打开。");
+                return null;
+            }
+            try
+            {
+                string img = null;
+                foreach (string n in new string[] { "install.wim", "install.esd" })
+                {
+                    string p = System.IO.Path.Combine(root, "sources\\" + n);
+                    if (System.IO.File.Exists(p)) { img = p; break; }
+                }
+                if (img == null)
+                {
+                    error = System.IO.File.Exists(System.IO.Path.Combine(root, @"sources\install.swm"))
+                        ? T("Split images (install.swm) are not supported — use the ISO from Microsoft's website.", "Bölünmüş görüntüler (install.swm) desteklenmiyor — Microsoft sitesindeki ISO'yu kullanın.", "不支持分卷映像 (install.swm) — 请使用微软官网的 ISO。")
+                        : T("This is not a Windows installation ISO (sources\\install.wim is missing).", "Bu bir Windows kurulum ISO'su değil (sources\\install.wim yok).", "这不是 Windows 安装 ISO（缺少 sources\\install.wim）。");
+                    return null;
+                }
+                if (!System.IO.File.Exists(System.IO.Path.Combine(root, @"sources\boot.wim")) || !System.IO.File.Exists(System.IO.Path.Combine(root, @"efi\microsoft\boot\efisys.bin")))
+                {
+                    error = T("This ISO is not bootable Windows installation media (boot files are missing).", "Bu ISO önyüklenebilir bir Windows kurulum medyası değil (önyükleme dosyaları yok).", "此 ISO 不是可启动的 Windows 安装介质（缺少启动文件）。");
+                    return null;
+                }
+                List<WimImageInfo> list = WimInfo.Read(img);
+                AppendLog("[MicroWin] " + System.IO.Path.GetFileName(img) + ": " + list.Count + " edition(s)");
+                bool any = false;
+                foreach (WimImageInfo w in list)
+                {
+                    AppendLog("  " + w.Index + ". " + w.Title + " · " + w.VersionText + " · " + w.ArchName + " · " + w.DefaultLanguage + (w.Supported ? "" : "  (not supported)"));
+                    if (w.Supported) any = true;
+                }
+                if (!any)
+                {
+                    WimImageInfo first = list.Count > 0 ? list[0] : null;
+                    if (first != null && first.IsWindows11 && first.IsClient && !first.IsX64)
+                        error = string.Format(T("This is a {0} ISO — MicroWin builds 64-bit (x64) Windows 11 ISOs.", "Bu bir {0} ISO'su — MicroWin 64 bit (x64) Windows 11 ISO'ları oluşturur.", "这是 {0} ISO — MicroWin 仅支持 64 位 (x64) Windows 11 ISO。"), first.ArchName);
+                    else
+                        error = T("This ISO has no Windows 11 edition — MicroWin works with Windows 11 (x64) ISOs.", "Bu ISO'da Windows 11 sürümü yok — MicroWin Windows 11 (x64) ISO'larıyla çalışır.", "此 ISO 中没有 Windows 11 版本 — MicroWin 仅支持 Windows 11 (x64) ISO。");
+                }
+                return list;
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[MicroWin] " + ex.Message);
+                error = T("The Windows image inside this ISO could not be read.", "Bu ISO'daki Windows görüntüsü okunamadı.", "无法读取此 ISO 中的 Windows 映像。");
+                return null;
+            }
+            finally
+            {
+                if (ours) DiskImage.Detach(iso, AppendLog);
+            }
+        }
+
+        private void MicroWinEditAccount()
+        {
+            if (_cfg.DemoMode) return;
+            MicroWinOptions o = _content.MicroWin.Options;
+            using (MicroWinAccountDialog dlg = new MicroWinAccountDialog(Lang, _scale, o.LocalAccount ? o.UserName : "", o.LocalAccount ? o.Password : ""))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                o.LocalAccount = true;
+                o.UserName = dlg.AccountName;
+                o.Password = dlg.AccountPassword;
+            }
+        }
+
+        private void MicroWinPickDrivers()
+        {
+            if (_cfg.DemoMode) return;
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = T("Choose a folder with drivers (.inf files, subfolders included)", "Sürücülerin olduğu klasörü seçin (.inf dosyaları, alt klasörler dahil)", "选择包含驱动程序的文件夹（.inf 文件，含子文件夹）");
+                dlg.ShowNewFolderButton = false;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                int infs = 0;
+                try { infs = System.IO.Directory.GetFiles(dlg.SelectedPath, "*.inf", System.IO.SearchOption.AllDirectories).Length; } catch { }
+                if (infs == 0)
+                {
+                    MicroWinStatus(T("That folder has no driver (.inf) files.", "Bu klasörde sürücü (.inf) dosyası yok.", "该文件夹中没有驱动 (.inf) 文件。"), false);
+                    return;
+                }
+                _content.MicroWin.Options.DriverFolder = dlg.SelectedPath;
+                MicroWinStatus(string.Format(T("{0} driver package(s) will be added.", "{0} sürücü paketi eklenecek.", "将添加 {0} 个驱动包。"), infs), true);
+            }
+        }
+
+        private void MicroWinPickWorkDir()
+        {
+            if (_cfg.DemoMode) return;
+            MicroWinState mw = _content.MicroWin;
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = string.Format(T("Choose a drive or folder for the temporary work folder (local NTFS drive, about {0} free space).",
+                    "Geçici çalışma klasörü için sürücü veya klasör seçin (yerel NTFS sürücü, yaklaşık {0} boş alan).",
+                    "选择用于临时工作文件夹的磁盘或文件夹（本地 NTFS 磁盘，约需 {0} 可用空间）。"),
+                    (MicroWinEngine.RequiredWorkBytes(mw.IsoBytes > 0 ? mw.IsoBytes : 6L * MicroWinEngine.GB) / MicroWinEngine.GB) + " GB");
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                string work = MicroWinEngine.WorkDirIn(dlg.SelectedPath);
+                string why = MicroWinEngine.CheckWorkDir(work, Lang);
+                if (why != null) { MicroWinStatus(why, false); return; }
+                mw.Options.WorkDir = work;
+                MicroWinRefreshFreeSpace();
+            }
+        }
+
+        private void MicroWinPickOutput()
+        {
+            if (_cfg.DemoMode) return;
+            MicroWinState mw = _content.MicroWin;
+            if (mw.Selected == null) return;
+            using (SaveFileDialog dlg = new SaveFileDialog())
+            {
+                dlg.Title = T("Save the MicroWin ISO as", "MicroWin ISO'sunu kaydet", "MicroWin ISO 保存为");
+                dlg.Filter = T("Disc images (*.iso)|*.iso", "Disk görüntüleri (*.iso)|*.iso", "光盘映像 (*.iso)|*.iso");
+                string cur = mw.Options.OutputIso;
+                if (string.IsNullOrEmpty(cur)) { MicroWinDefaultOutput(); cur = mw.Options.OutputIso; }
+                try
+                {
+                    dlg.InitialDirectory = System.IO.Path.GetDirectoryName(cur);
+                    dlg.FileName = System.IO.Path.GetFileName(cur);
+                }
+                catch { }
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                mw.Options.OutputIso = dlg.FileName;
+                mw.OutputChosen = true;
+            }
+        }
+
+        private void MicroWinBuild()
+        {
+            if (_cfg.DemoMode || !_isAdmin) return;
+            MicroWinState mw = _content.MicroWin;
+            WimImageInfo sel = mw.Selected;
+            if (sel == null) return;
+            MicroWinOptions o = mw.Options.Clone();
+            o.Lang = Lang;
+            o.WinForgeExe = Application.ExecutablePath;
+            try { mw.IsoBytes = new System.IO.FileInfo(o.IsoPath).Length; } catch { }
+            string why = MicroWinEngine.Validate(o, sel, mw.IsoBytes);
+            if (why != null)
+            {
+                MicroWinStatus(why, false);
+                MessageBox.Show(this, why, "MicroWin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            long need = MicroWinEngine.RequiredWorkBytes(mw.IsoBytes);
+            string msg = string.Format(T(
+                "Create a MicroWin ISO now?\n\nSource: {0} · {1}\nNew ISO: {2}\n\nThis takes about 20–60 minutes and temporarily uses up to {3} in {4}. This PC itself is not changed.",
+                "MicroWin ISO'su şimdi oluşturulsun mu?\n\nKaynak: {0} · {1}\nYeni ISO: {2}\n\nYaklaşık 20–60 dakika sürer ve {4} içinde geçici olarak en fazla {3} alan kullanır. Bu bilgisayarın kendisi değişmez.",
+                "现在生成 MicroWin ISO 吗？\n\n源：{0} · {1}\n新 ISO：{2}\n\n约需 20–60 分钟，并在 {4} 中临时占用最多 {3}。不会更改本机。"),
+                mw.IsoName, sel.Title, o.OutputIso, (need / MicroWinEngine.GB) + " GB", o.WorkDir);
+            if (System.IO.File.Exists(o.OutputIso))
+                msg += "\n\n" + T("The existing file with this name will be replaced.", "Bu adda var olan dosyanın yerine yenisi yazılacak.", "将替换同名的现有文件。");
+            if (MessageBox.Show(this, msg, "MicroWin", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes) return;
+
+            mw.LastOutput = "";
+            _microWinRunning = true;
+            int lastPermille = -1;
+            string lastTitle = null;
+            RunAsyncCheck(T("Creating the MicroWin ISO...", "MicroWin ISO'su oluşturuluyor...", "正在生成 MicroWin ISO..."), true, delegate
+            {
+                MicroWinResult result = MicroWinResult.Failed;
+                string output = null;
+                try
+                {
+                    result = MicroWinEngine.Build(o, AppendLog, delegate(double p, string title)
+                    {
+                        int pm = (int)(p * 1000);
+                        if (pm == lastPermille && title == lastTitle) return;
+                        lastPermille = pm; lastTitle = title;
+                        SafeInvoke(delegate
+                        {
+                            if (!_isBusy || _cancelFlag) return;
+                            _progressRatio = (float)p;
+                            _statusText = title + "  " + (p * 100).ToString("0", Loc.Culture(Lang)) + "%";
+                            Invalidate();
+                        });
+                    }, delegate { return _cancelFlag; }, out output);
+                }
+                finally { _microWinRunning = false; }
+                if (result == MicroWinResult.Success)
+                {
+                    long len = 0;
+                    try { len = new System.IO.FileInfo(output).Length; } catch { }
+                    SafeInvoke(delegate { mw.LastOutput = output; mw.LastOutputBytes = len; MicroWinRefreshFreeSpace(); });
+                }
+                else SafeInvoke(delegate { MicroWinRefreshFreeSpace(); });
+                if (_closeWhenIdle) SafeInvoke(delegate { Close(); });
+                return result == MicroWinResult.Success;
+            }, T("MicroWin ISO created and checked: ", "MicroWin ISO'su oluşturuldu ve denetlendi: ", "MicroWin ISO 已生成并通过校验：") + o.OutputIso,
+               T("MicroWin could not create the ISO — the reason is in the Console. Nothing on this PC was changed.",
+                 "MicroWin ISO'yu oluşturamadı — nedeni Konsolda. Bu bilgisayarda hiçbir şey değişmedi.",
+                 "MicroWin 未能生成 ISO — 原因见控制台。本机未做任何更改。"));
+        }
+
         private bool ConfirmExpertAction(string title, string message)
         {
             return MessageBox.Show(this, message, title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
@@ -2847,6 +3706,7 @@ namespace WinForge
             else if (key == "tab_3") SwitchTab(3);
             else if (key == "tab_4") SwitchTab(4);
             else if (key == "tab_5") SwitchTab(5);
+            else if (key == "tab_6") SwitchTab(6);
             else if (key == "cfg_export") ExportConfigProfile();
             else if (key == "cfg_import") { if (_content.TweaksReady) ImportConfigProfile(); }
             else if (key == "elevate") { if (!_isAdmin && !_cfg.DemoMode && !_isBusy && WinNative.RestartAsAdministrator("--tab " + _activeTab)) Close(); }
@@ -3061,6 +3921,16 @@ namespace WinForge
             DrawBox(g, impRc, Sf(6f), iHov ? ColBtnHover : ColCard, iHov ? ColCyan : ColBorder);
             DrawStr(g, T("Import", "İçe Aktar", "导入"), _fSmallPill, iHov ? ColTextPrimary : ColTextSecondary, impRc, StringAlignment.Center);
             if (!_isBusy) _chromeZones.Add(new ClickZone(impRc, "cfg_import", null));
+
+            // Quick System Restore Point (opens Features & Fix and runs it)
+            RectangleF rpRc = new RectangleF(impRc.X - Sf(130f), Sf(14f), Sf(122f), Sf(23f));
+            if (rpRc.X > osRc.Right + Sf(10f))
+            {
+                bool rHov = _hoverKey == "quick_restore";
+                DrawBox(g, rpRc, Sf(6f), rHov ? ColBtnHover : ColCard, rHov ? ColCyan : ColBorder);
+                DrawStr(g, T("+ Restore Point", "+ Geri Yükleme", "+ 创建还原点"), _fSmallPill, rHov ? ColTextPrimary : ColCyan, rpRc, StringAlignment.Center);
+                _chromeZones.Add(new ClickZone(rpRc, "quick_restore", null));
+            }
         }
 
         private void DrawTabStrip(Graphics g)
@@ -3070,9 +3940,7 @@ namespace WinForge
             float h = Sf(36f);
             float w = ClientSize.Width;
 
-            float rpW = Sf(148f);
-            float trackW = Math.Min(Sf(756f), w - pad * 2f - rpW - Sf(12f));
-            RectangleF track = new RectangleF(pad, y, trackW, h);
+            RectangleF track = new RectangleF(pad, y, w - pad * 2f, h);
             DrawBox(g, track, Sf(9f), Color.FromArgb(16, 21, 28), ColDivider);
 
             string[] labels = new string[]
@@ -3082,22 +3950,27 @@ namespace WinForge
                 T("Debloat", "Bloatware", "内置精简"),
                 T("Updates & DNS", "Güncelle/DNS", "更新与网络"),
                 T("Features & Fix", "Özellik/Onarım", "功能与修复"),
-                T("Advanced", "Gelişmiş", "高级选项")
+                T("Advanced", "Gelişmiş", "高级选项"),
+                "MicroWin"
             };
 
+            int n = labels.Length;
             float innerPad = Sf(3f);
-            float tabW = (track.Width - innerPad * 7f) / 6f;
-            for (int i = 0; i < 6; i++)
+            float tabW = (track.Width - innerPad * (n + 1)) / n;
+            for (int i = 0; i < n; i++)
             {
                 RectangleF tr = new RectangleF(track.X + innerPad + i * (tabW + innerPad), track.Y + innerPad, tabW, track.Height - innerPad * 2f);
                 string key = "tab_" + i;
                 bool active = (_activeTab == i);
                 bool hov = (_hoverKey == key);
                 bool isAdv = (i == 5);
+                bool isMw = (i == 6);
                 if (active)
                 {
                     if (isAdv)
                         DrawBox(g, tr, Sf(7f), Color.FromArgb(48, 38, 18), Color.FromArgb(156, 108, 24));
+                    else if (isMw)
+                        DrawBox(g, tr, Sf(7f), Color.FromArgb(18, 40, 56), Color.FromArgb(42, 118, 162));
                     else
                         DrawBox(g, tr, Sf(7f), Color.FromArgb(24, 46, 42), Color.FromArgb(42, 148, 112));
                 }
@@ -3107,20 +3980,10 @@ namespace WinForge
                 }
 
                 Color txtCol = active
-                    ? (isAdv ? ColAmber : ColSafe)
-                    : (hov ? ColTextPrimary : (isAdv ? Color.FromArgb(196, 164, 96) : ColTextSecondary));
+                    ? (isAdv ? ColAmber : (isMw ? ColCyan : ColSafe))
+                    : (hov ? ColTextPrimary : (isAdv ? Color.FromArgb(196, 164, 96) : (isMw ? Color.FromArgb(120, 186, 222) : ColTextSecondary)));
                 DrawStr(g, labels[i], _fTab, txtCol, tr, StringAlignment.Center);
                 _chromeZones.Add(new ClickZone(tr, key, null));
-            }
-
-            // Quick Restore Point button on far right
-            RectangleF rpRc = new RectangleF(w - pad - rpW, y + Sf(3f), rpW, Sf(30f));
-            if (rpRc.X > track.Right + Sf(10f))
-            {
-                bool hov = _hoverKey == "quick_restore";
-                DrawBox(g, rpRc, Sf(7f), hov ? ColBtnHover : ColCard, hov ? ColCyan : ColBorder);
-                DrawStr(g, T("+ Restore Point", "+ Geri Yükleme", "+ 创建还原点"), _fBtn, hov ? ColTextPrimary : ColCyan, rpRc, StringAlignment.Center);
-                _chromeZones.Add(new ClickZone(rpRc, "quick_restore", null));
             }
         }
 
@@ -3261,6 +4124,33 @@ namespace WinForge
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_closeWhenIdle && !_microWinRunning)
+            {
+                base.OnFormClosing(e);
+                return;
+            }
+            if (_microWinRunning && e.CloseReason == CloseReason.UserClosing)
+            {
+                // A mounted Windows image and loaded registry hives must be cleaned up before the process ends.
+                e.Cancel = true;
+                if (_closeWhenIdle) return;
+                if (MessageBox.Show(this,
+                    T("MicroWin is still creating the ISO.\n\nStop it and close WinForge? WinForge first removes its temporary files, which can take a few minutes.",
+                      "MicroWin hâlâ ISO oluşturuyor.\n\nDurdurup WinForge kapatılsın mı? WinForge önce geçici dosyalarını siler; bu birkaç dakika sürebilir.",
+                      "MicroWin 仍在生成 ISO。\n\n要停止并关闭 WinForge 吗？WinForge 会先删除临时文件，可能需要几分钟。"),
+                    "WinForge", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                {
+                    _closeWhenIdle = true;
+                    _cancelFlag = true;
+                    AppendLog("[MicroWin] Stopping before WinForge closes...");
+                    _statusText = T("Stopping MicroWin and removing temporary files — WinForge closes when done.",
+                        "MicroWin durduruluyor ve geçici dosyalar siliniyor — bitince WinForge kapanacak.",
+                        "正在停止 MicroWin 并删除临时文件 — 完成后 WinForge 将关闭。");
+                    _statusIsSuccess = false;
+                    Invalidate();
+                }
+                return;
+            }
             if (_isBusy && e.CloseReason == CloseReason.UserClosing)
             {
                 if (MessageBox.Show(this,

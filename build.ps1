@@ -136,6 +136,7 @@ Write-Host "Compiling WinForge.exe..."
     /reference:System.Windows.Forms.dll `
     /reference:System.ServiceProcess.dll `
     /reference:System.Management.dll `
+    /reference:System.Xml.dll `
     /out:"$scriptDir\WinForge.exe" `
     "$scriptDir\Localization.cs" `
     "$scriptDir\CoreInfra.cs" `
@@ -144,6 +145,7 @@ Write-Host "Compiling WinForge.exe..."
     "$scriptDir\DebloatAndDnsEngine.cs" `
     "$scriptDir\UpdatesAndRepair.cs" `
     "$scriptDir\AdvancedEngine.cs" `
+    "$scriptDir\MicroWinEngine.cs" `
     "$scriptDir\Program.cs"
 
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed (ExitCode=$LASTEXITCODE)" }
