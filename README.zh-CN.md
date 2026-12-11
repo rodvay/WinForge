@@ -1,64 +1,33 @@
 <p align="center">
-  <img src="assets/banner-zh.png" alt="WinForge v2.0 — 全功能安全透明、100% 可还原的 Windows 装机优化与维护工具箱" width="100%" />
+  <img src="assets/banner-zh.png" alt="WinForge v3 — 安全透明、1:1 精确可还原的 Windows 装机优化与维护工具箱" width="100%" />
 </p>
 
-<h1 align="center">WinForge v2.0 — Windows 装机优化与维护工具箱</h1>
+<h1 align="center">WinForge v3 — Windows 装机优化与维护工具箱</h1>
 
 <p align="center">
-  <strong>仅约 270 KB、单文件免安装的原生 Windows 10/11 全功能工具箱（完整对标并超越 Chris Titus WinUtil）：集 60 款校验软件 WinGet 装机、40 项实时可还原系统优化（台式/笔记本配置 + 服务手动化 + JSON 迁移）、28 项预装精简与 OneDrive 管理、更新策略与一键 DNS、Windows 可选功能与官方修复、以及可选「高级选项」于一体。</strong>
+  <strong>仅约 480 KB、单文件免安装的原生 Windows 10/11 工具箱（完整对标并超越 Chris Titus WinUtil）：122 款软件 WinGet / Chocolatey 双通道装机、67 项可 1:1 精确还原的系统优化、62 项预装精简与 OneDrive 管理、3 种更新模式、含 8 家服务商与「最快」测速及加密 DNS (DoH) 的一键 DNS、10 项 Windows 功能、13 项官方修复、可选「高级选项」以及可脚本化的命令行。</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/系统支持-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 / 11" />
-  <img src="https://img.shields.io/badge/体积-270%20KB%20单文件%20EXE-34D399?style=for-the-badge" alt="270 KB 单文件 EXE" />
+  <img src="https://img.shields.io/badge/体积-约%20480%20KB%20单文件%20EXE-34D399?style=for-the-badge" alt="约 480 KB 单文件 EXE" />
   <img src="https://img.shields.io/badge/界面语言-简体中文%20%7C%20EN%20%7C%20TR-38BDF8?style=for-the-badge" alt="简体中文 英语 土耳其语" />
   <img src="https://img.shields.io/badge/开源协议-MIT-F59E0B?style=for-the-badge" alt="MIT 开源协议" />
   <a href="https://linux.do"><img src="https://img.shields.io/badge/开源社区-LINUX%20DO-1C1C1E?style=for-the-badge&logo=linux&logoColor=38BDF8" alt="LINUX DO 社区" /></a>
 </p>
 
 <p align="center">
-  <a href="README.md"><b>English</b></a> &nbsp;·&nbsp; <b>简体中文</b> &nbsp;·&nbsp; <a href="README.md#türkçe"><b>Türkçe</b></a> &nbsp;·&nbsp; <a href="https://github.com/rodvay/WinForge/releases/latest"><b>下载最新版本 (v2.0.5)</b></a>
+  <a href="README.md"><b>English</b></a> &nbsp;·&nbsp; <b>简体中文</b> &nbsp;·&nbsp; <a href="README.md#türkçe"><b>Türkçe</b></a> &nbsp;·&nbsp; <a href="https://github.com/rodvay/WinForge/releases/latest"><b>下载最新版本 (v3.0.0)</b></a>
 </p>
 
 ---
 
 ## 核心优势
 
-- **原生单文件 EXE（~270 KB）**：零 PowerShell 执行策略报错、零在线脚本拉取失败、无需安装任何运行库，双击 <100ms 启动。
-- **六大完整模块，全项实时检测且 100% 可还原**：修改前自动保存快照备份至 `%APPDATA%\WinForge\backups\`，支持 **台式机 / 笔记本双推荐预设** 与 **JSON 配置一键导出/导入**（重装系统 1 秒复原配置）。
-- **系统语言智能自动适配**：中文 Windows 自动以**简体中文**启动，土耳其语系统自动以土耳其语启动，其余语言默认英文，右上角 **`TR | EN | 中文`** 可随时切换。
-
----
-
-## 六大功能模块
-
-### 1. 软件安装（WinGet · 60 款全量实测校验包）
-- 覆盖 7 大分类：浏览器 (7)、开发工具 (16)、系统工具 (13)、影音创作 (7)、办公文档 (4)、通讯/安全/VPN (8)、游戏与运行库 (5)。
-- 支持实时搜索过滤、检测本机已安装软件、静默批量安装（带流式日志与中断）以及一键 **全部升级 (`winget upgrade --all`)**。
-
-### 2. 系统优化（40 项可还原开关 + 双预设 + JSON 导入导出）
-- **界面与资源管理器（16 项 HKCU，无需管理员）**：文件扩展名、隐藏文件、Win11 经典右键菜单、深色模式、关闭开始菜单 Bing 搜索、默认打开「此电脑」、任务栏右键结束任务、任务栏左对齐、任务栏秒数、关闭推荐广告、关闭粘滞键弹窗、开机自动 NumLock、始终显示滚动条、隐藏任务视图、隐藏设置推荐主页、最佳性能视觉效果（保留平滑字体）。
-- **隐私、遥测与策略（12 项）**：广告 ID、诊断个性化提示、任务栏 Copilot 按钮、遥测最低级 (`AllowTelemetry = 1`)、活动历史记录、阻止静默推广应用、关闭小组件资讯流、关闭定位追踪、关闭 P2P 更新上传（传递优化）、禁用 Copilot / AI 回顾策略、无损 Edge 后台与侧边栏精简策略、禁用 UWP 后台运行。
-- **性能、服务手动化与系统（12 项）**：游戏模式、1:1 关闭鼠标加速、HAGS 硬件 GPU 调度、高性能与「卓越性能」电源方案、台式机关闭休眠、**16 项非核心服务安全转为「手动」（自动备份原状态可 100% 还原）**、NTFS 长路径 (>260 字符)、详细开机/蓝屏参数、优先 IPv4 (`0x20`)、禁用 Teredo、UTC 硬件时钟（解决 Linux 双系统时间偏差）。
-
-### 3. 内置精简（28 项预装 Appx & OneDrive 管理）
-- 自动扫描本机已安装的 28 项常见系统预装应用（Clipchamp、反馈中心、获取帮助、MSN 资讯/天气、新版 Outlook、消费版 Teams、纸牌合集、Power Automate、Dev Home、快速助手、Xbox 覆盖层等），支持勾选移除（**绝不误删微软商店、WinGet、照片、计算器或终端**）。
-- 独立 **OneDrive 管理卡片**：官方 `OneDriveSetup.exe /uninstall` 干净卸载 + 取消侧边栏固定，随时可通过 WinGet 一键重装。
-
-### 4. 更新与网络（Windows Update 官方策略 + 一键 DNS）
-- **更新策略**：Windows 默认 vs 安全优先（大版本延迟 365 天 · 质量更新延迟 4 天），独立开关「禁止覆盖驱动」与「禁止登录期间强制重启」。
-- **一键 DNS 切换**：自动识别当前活动网卡与实时 DNS，提供 7 组一键切换（`DHCP 自动`、`Cloudflare 1.1.1.1`、`Cloudflare 安全 1.1.1.2`、`Google 8.8.8.8`、`Quad9 9.9.9.9`、`AdGuard 去广告 94.140.14.14`、`OpenDNS`）并自动刷新 DNS 缓存。
-
-### 5. 功能与修复
-- **8 项官方系统修复**：创建系统还原点、`sfc /scannow`、`DISM /RestoreHealth`、**重置 Windows Update 缓存**、刷新 DNS/重置 Winsock、**修复并重新注册 WinGet**、**强制同步 NTP 网络时间**、安全重启资源管理器。
-- **7 项 Windows 可选功能（一键启用/关闭）**：WSL Linux 子系统、Hyper-V、Windows 沙盒、`.NET Framework 3.5`、NFS 网络客户端、OpenSSH 服务端、传统 F8 开机恢复菜单。
-- **15 个经典 Windows 管理面板快捷入口**（控制面板、程序和功能、网络连接、声音设备、电源选项、系统属性、设备管理器、系统服务、磁盘管理、开机启动项、防火墙、计算机管理、鼠标属性、日期时间、系统还原界面）。
-
-### 6. 高级选项（独立可选 · 二次确认 · 均可还原）
-- **Windows Defender 实时保护策略**：实时检测状态与篡改保护 (Tamper Protection)，绝不绕过安全边界，支持一键打开安全中心与一键恢复保护。
-- **Microsoft Edge 浏览器**：官方卸载与 WinGet 一键重装，**完整保留 Edge WebView2 运行时**。
-- **Microsoft Store 应用商店**：官方 Appx 卸载与 **`wsreset -i`** 一键重装，完整保留 WinGet。
-- **安全注册表清理（自动 `.reg` 备份）**：只读扫描本地固定磁盘的 `MuiCache`、`AppCompatFlags`、`FeatureUsage\AppSwitched` 失效程序残留及 `RunMRU / TypedPaths` 历史；清理前强制导出可双击 100% 还原的标准 `.reg` 备份文件。
+- **原生单文件 EXE（约 480 KB）**：零 PowerShell 执行策略报错、零在线脚本、无需安装任何运行库（使用系统自带的 .NET Framework 4.x），双击即用。
+- **1:1 精确还原**：每次修改前都会记录精确的原始状态 —— 注册表值**及其类型**（或「原本不存在」，包括缺失的注册表项）、服务启动类型（含「自动（延迟启动）」）、计划任务状态、实时系统参数（动画、鼠标、粘滞键）、当前电源方案与文件权限，统一保存在 `Software\WinForge\Originals`，还原时原样写回。在 Windows 11 24H2 及更高版本中，Windows 会从自身设置存储同步部分隐私值（诊断数据、广告 ID、量身定制的体验、墨迹书写与键入），WinForge 会连同该存储一起记录和还原，确保还原后 Windows 不会把优化值写回。多步骤优化具备事务性：任一步失败，已完成的步骤会自动回滚。
+- **默认安全**：每次会话首次执行管理员级修改前自动创建系统还原点；「谨慎」类优化永不进入预设且需二次确认；若桌面/文档仍由 OneDrive 备份，则拒绝卸载 OneDrive；尊重 Defender 篡改保护，绝不绕过；所有操作记录到 `%APPDATA%\WinForge\logs`（保留 14 天）。
+- **三语自动适配**：中文 Windows 自动以简体中文启动，土耳其语系统以土耳其语启动，其余默认英文，右上角 **`TR | EN | 中文`** 随时切换；支持各显示器独立 DPI 缩放，任何缩放比例下都清晰锐利。
 
 ---
 
@@ -68,37 +37,111 @@
   <tr>
     <td align="center" width="50%">
       <img src="assets/screenshot-tweaks-zh.png" alt="简体中文系统优化界面" width="100%" /><br />
-      <sub><b>系统优化 (40 项)</b> — 台式/笔记本推荐 + 实时状态 + JSON 导入导出</sub>
+      <sub><b>系统优化 (67 项)</b> — 5 大分类、台式/笔记本推荐、全部恢复默认、实时状态</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshot-debloat-zh.png" alt="简体中文内置精简界面" width="100%" /><br />
-      <sub><b>内置精简</b> — 28 项预装扫描卸载 + OneDrive 一键卸载/重装</sub>
+      <sub><b>内置精简</b> — 62 项预装实时扫描 + OneDrive 卸载/重装（含备份安全检查）</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="assets/screenshot-updates-en.png" alt="更新策略与一键 DNS" width="100%" /><br />
-      <sub><b>更新策略与一键 DNS</b> — 7 组一键 DNS 切换与安全更新延迟</sub>
+      <sub><b>更新与网络</b> — 默认 / 推荐 / 禁用三种更新模式 + 支持 DoH 与测速的一键 DNS</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshot-advanced-zh.png" alt="高级选项界面" width="100%" /><br />
-      <sub><b>高级选项（可选）</b> — Defender / Edge / 商店与自动 .reg 备份清理</sub>
+      <sub><b>高级选项（可选）</b> — Defender / Edge / 商店 / BitLocker / 注册表清理</sub>
     </td>
   </tr>
 </table>
 
 ---
 
+## 六大功能模块
+
+### 1. 软件安装（122 款 · WinGet 或 Chocolatey）
+- 7 大分类：浏览器 (11)、开发工具 (25)、系统工具 (29)、影音创作 (18)、办公效率 (12)、通讯/安全/VPN (14)、游戏与运行库 (13)。全部 WinGet ID 均经实测校验，其中 119 款同时提供已校验的 Chocolatey 包。
+- **WinGet | Chocolatey** 一键切换，对所选软件 **安装 / 卸载 / 更新**，**全部升级**、**检测已安装**、实时搜索，带流式日志与 **中断**。
+- 缺少 WinGet？一键安装微软官方「应用安装程序」；Chocolatey 通过其官方脚本安装（功能与修复页或软件页提示条）。
+
+### 2. 系统优化（67 项实时检测 · 1:1 精确还原）
+每张卡片都显示从系统实时读取的当前状态、具体修改内容（注册表路径、服务、任务或命令）以及 **需管理员**、**需重启**、**谨慎** 等标签。**台式机推荐**（24 项）与 **笔记本推荐**（同样的 23 项，但不关闭休眠）只包含安全项；电源方案由你自行选择。
+- **基础优化（13）**：遥测与反馈（策略、DiagTrack、8 个遥测任务）、活动历史、消费者体验（自动安装推广应用）、定位、传递优化 P2P、WPBT、设备配套应用、闲置服务改为手动（15 个服务，仅限「自动」的服务，精确保存原启动类型）、关闭休眠（台式机）、任务栏「结束任务」、资源管理器文件夹类型自动识别、小组件与资讯、开始菜单商店搜索结果。
+- **隐私、AI 与浏览器策略（9）**：广告 ID、个性化体验、Copilot / Recall / Windows AI、任务栏 Copilot 按钮、Cortana、开始菜单 Bing 网页搜索、通知与日历弹出、Microsoft Edge 精简策略、Brave 精简策略。
+- **界面与资源管理器（22）**：深色模式、文件扩展名、隐藏文件、经典右键菜单、默认打开「此电脑」、隐藏「主页」与「图库」、任务栏左对齐、隐藏搜索框、隐藏任务视图、时钟秒数、电池百分比、开始推荐与锁屏广告、设置「主页」、粘滞键快捷键、开机 NumLock、始终显示滚动条、窗口贴靠、保留经典 Outlook、登录界面模糊、锁屏、详细登录状态、详细蓝屏信息。
+- **性能与电源（9）**：最佳性能视觉效果（保留 ClearType）、游戏模式、鼠标加速、硬件加速 GPU 计划、高性能电源方案、卓越性能电源方案（还原时自动删除）、长路径、UWP 后台应用、存储感知。
+- **高级 · 谨慎，永不进入预设（14）**：优先 IPv4、Teredo、IPv6、Windows 搜索索引、保留的存储、MPO、UTC 硬件时钟（双系统）、svchost 拆分、S3 睡眠替代现代待机、现代待机断网、RDP 未签名文件警告、Razer 与罗技自动安装程序、Adobe 遥测/授权域名（社区列表，仅 `adobe` 域名，写入带标记的独立 hosts 区块）。
+- **配置迁移**：JSON 配置 **导出 / 导入**（软件 + 优化），兼容 v2 配置文件。
+
+### 3. 内置精简（62 项预装 + OneDrive）
+- 实时扫描系统预装及 OEM 推广应用（Clipchamp、MSN 资讯/天气、新版 Outlook、个人版 Teams、纸牌合集、Candy Crush、Spotify / TikTok / Disney+ 推广、3D 应用、Copilot 应用、Dev Home 等），卸载覆盖所有用户及预配包，新用户也不会再出现。
+- **选择安全精简** 只勾选 50 项推广/旧版应用；Xbox、小组件、手机连接、媒体播放器、录音机、时钟、便笺与快速助手会列出但永不默认勾选；微软商店、WinGet、计算器、照片、终端与 Windows 安全中心从不列出。
+- **OneDrive**：官方卸载 + 侧边栏与开机启动清理 —— 若「已知文件夹备份」仍在把桌面/文档同步到 OneDrive，则拒绝卸载；可一键重装。
+
+### 4. 更新与网络
+- **Windows 默认**（移除全部更新策略并重新开启更新服务）、**推荐**（功能更新延迟 365 天、质量更新延迟 4 天、不更新驱动、不强制重启）与 **禁用更新**（服务、计划任务与策略，附明确警告），自定义组合会显示为「自定义」。
+- 独立开关：**禁止驱动更新**、**禁止登录期间强制重启**。
+- **一键 DNS**：自动识别当前活动网卡（虚拟机中同样可用）及其 DNS。提供自动 (DHCP) 与 8 家 IPv4 + IPv6 服务商：Cloudflare、Cloudflare 安全、Cloudflare 家庭、Google、Quad9、AdGuard、AdGuard 家庭、OpenDNS；「最快」会测速 Cloudflare 与 Google 并选用更快者。切换后自动刷新 DNS 缓存。
+- **加密 DNS（DNS over HTTPS）**：在 Windows 11 上为所选服务商注册 DoH 模板，并将网卡设为「开启（自动模板）」，与 WinUtil 及系统设置的做法一致；可用开关为屏蔽 DoH 的网络关闭。更改前会精确记录 Windows 的 DoH 列表与网卡条目，切回「自动 (DHCP)」或关闭 DoH 时按原样恢复，不会丢失系统内置的 DoH 列表。
+
+### 5. 功能与修复
+- **13 项修复**：创建还原点、完整损坏扫描（CHKDSK 扫描 → SFC → DISM → SFC）、SFC、DISM RestoreHealth、重置网络协议栈、重置 Windows 更新组件、清理临时文件、静默磁盘清理（仅系统缓存与日志，绝不触碰“下载”文件夹、回收站、文件历史版本和 Windows.old；无响应时自动关闭并报告）+ 组件存储清理、NTP 时间同步、安装/修复 WinGet、安装 Chocolatey、**自动登录**（下载微软 Sysinternals Autologon，校验微软签名后才运行）、重启资源管理器。
+- **10 项 Windows 功能（实时状态）**：.NET Framework 3.5 与 4.8 高级服务、Hyper-V、WSL、Windows 沙盒、旧版媒体组件（WMP、DirectPlay）、NFS 客户端、OpenSSH 服务端、每日注册表备份、传统 F8 启动菜单、移除 Recall。
+- **25 个经典面板**：控制面板、程序和功能、可选功能、网络连接、声音、电源选项、系统属性、区域、日期和时间、鼠标、打印机、用户帐户、安全和维护、防火墙、设备管理器、磁盘管理、服务、计算机管理、事件查看器、任务计划程序、资源监视器、注册表编辑器、启动应用、Windows 更新、系统还原。
+
+### 6. 高级选项（可选专家工具 · 二次确认 · 均可还原）
+- **Windows Defender 实时保护策略**：检测篡改保护并拒绝而非绕过；**恢复 Defender** 精确移除所设置的内容。
+- **Microsoft Edge**：官方卸载与 WinGet 一键重装 —— **Edge WebView2 运行时** 永不触碰。
+- **Microsoft Store**：官方 Appx 卸载与 `wsreset -i` 重装 —— WinGet 不受影响。
+- **BitLocker**：关闭驱动器加密（`manage-bde -off`，后台解密）并阻止自动设备加密；**允许 BitLocker** 恢复原始策略。
+- **安全注册表清理（HKCU）**：只读扫描失效程序残留（`MuiCache`、`AppCompatFlags`、`AppSwitched`）及 `RunMRU` / `TypedPaths`；删除任何值之前先导出可还原的 UTF-16 `.reg` 备份。
+
+---
+
+## 命令行
+
+无需打开窗口即可应用预设或配置文件 —— 适合重装系统后一键配置或编写脚本。请在**管理员**命令提示符中运行。
+
+```bat
+WinForge.exe --preset desktop                 :: 台式机推荐（或 laptop）
+WinForge.exe --apply-profile C:\setup\me.json :: 导出的配置文件（优化 + 软件）
+WinForge.exe --revert-all                     :: 全部优化恢复 Windows 默认
+WinForge.exe --preset laptop --no-restore-point --log C:\setup\winforge.log
+WinForge.exe --tab 3 --lang zh                :: 以指定页面和语言打开窗口
+```
+
+退出代码：`0` 成功 · `1` 部分步骤失败 · `2` 参数错误 · `3` 需要管理员权限 · `3010` 需要重启。WinForge 是窗口程序，请使用 `start /wait WinForge.exe ...`（cmd）或 `Start-Process -Wait -PassThru`（PowerShell）等待其完成。
+
+---
+
 ## 下载与源码编译
 
-1. 前往 **[Releases 发布页](https://github.com/rodvay/WinForge/releases/latest)** 下载 **`WinForge.exe`**（仅约 270 KB），双击即用。
-2. 自行编译（仅需 Windows 10/11 自带 `.NET Framework 4.x` 编译器，无需 Visual Studio）：
+1. 前往 **[Releases 发布页](https://github.com/rodvay/WinForge/releases/latest)** 下载 **`WinForge.exe`**，双击即用（仅在点击 **管理员 ↗** 时才请求管理员权限）。
+2. 自行编译（仅需 Windows 10/11 自带的 .NET Framework C# 编译器，无需 Visual Studio）：
 
 ```bat
 git clone https://github.com/rodvay/WinForge.git
 cd WinForge
 build.bat
 ```
+
+### 测试
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1              # 单元 + 界面检查，任何电脑都可安全运行
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Mode sandbox # 在 Windows 沙盒中完整端到端测试
+```
+
+- **单元 + 界面（16,000+ 项检查）**：三语目录完整性、确保没有两个优化修改同一设置、精确还原引擎（所有值类型、缺失的注册表项、事务回滚、共享 IPv6 位掩码全部 108 种应用/还原顺序）、配置导入导出、命令行解析，以及每个页面在 3 种语言 × 4 种缩放下渲染并检查点击区域重叠。仅修改临时的 `HKCU\Software\WinForgeTest` 并在结束后删除。
+- **Windows 沙盒（端到端）**：逐项应用、验证并还原每一项优化，精确比对每个注册表值、服务、任务与设置的前后状态；并测试更新模式、Defender、BitLocker、DNS（含 DoH 与测速，精确比对 DoH 列表与网卡注册表）、精简、OneDrive、WinGet 与 Chocolatey 安装/检测/卸载、Edge、Windows 功能、修复、自动登录（下载、签名、启动）、命令行与实时窗口。在沙盒之外会拒绝运行。
+
+### 注意事项
+- **禁用更新**：WinForge 也会尝试关闭更新医生与更新健康服务，但多数系统版本中它们受 Windows 保护，更新服务可能在一段时间后重新开启；如遇此情况请再次执行「禁用更新」，或改用「推荐」模式。
+- 标记为 **不可用** 的卡片在本机无法生效（例如未安装微软商店时的「商店搜索结果」，或系统镜像缺少功能存储时的 Windows 功能），WinForge 不会修改它们。
+- 带 **需重启** 标签的优化在重启后生效；与资源管理器相关的优化会提示重启资源管理器。
+- 创建还原点需要 C: 盘启用系统保护 —— WinForge 会在需要时自动开启。
+- **MicroWin**（WinUtil 的自定义 Windows ISO 制作工具）未包含在 v3.0.0 中，计划在后续版本加入。
 
 ## 社区与友情链接
 
